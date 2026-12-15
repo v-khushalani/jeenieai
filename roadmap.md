@@ -16,3 +16,9 @@
 
 ## Existing work outside this request
 - [ ] Implement approved landing stats, pricing tone, and Free PYQ access changes (separate request).
+
+# Independent hosting migration
+- [ ] Remove platform runtime hooks and switch AI consumers to direct Gemini.
+- [ ] Prepare Hostinger web bundle and clean standalone source archive.
+- [ ] Run regressions, standalone production build and browser checks.
+- [ ] Upload to Hostinger and verify production sign-in (requires hosting access).

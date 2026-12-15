@@ -14,9 +14,9 @@ import {
   type Tier,
 } from "../_shared/jeeniePrompt.ts";
 import {
-  callLovableAiGateway,
+  callGemini,
   gatewayErrorResponse,
-  LOVABLE_AI_MODEL,
+  GEMINI_AI_MODEL,
   type GatewayMessage,
 } from "../_shared/ai-gateway.ts";
 
@@ -70,7 +70,7 @@ async function callGateway(
   messages: GatewayMessage[],
   maxTokens: number,
 ): Promise<{ text: string | null; usage?: { prompt_tokens?: number; completion_tokens?: number }; finishReason?: string }> {
-  const result = await callLovableAiGateway({ messages, maxTokens, temperature: 0.7 });
+  const result = await callGemini({ messages, maxTokens, temperature: 0.7 });
   return { text: result.text, usage: result.usage, finishReason: result.finishReason };
 }
 
@@ -125,7 +125,7 @@ serve(async (req) => {
         { role: "user", content: `Roast me on "${topic}" (${Math.round(accuracy)}%). One complete line (max ~30 words) ending with a full punchline + punctuation. Never stop mid-sentence. Go.` },
       ];
 
-      let roastText = (await callLovableAiGateway({
+      let roastText = (await callGemini({
         messages: messages as GatewayMessage[],
         temperature: 1.1,
         maxTokens: 600,
@@ -322,8 +322,8 @@ serve(async (req) => {
       messages.push({ role: "user", content: contextPrompt });
     }
 
-    // Single free-tier model for every user/mode — no paid Pro model routing.
-    const primaryModel = LOVABLE_AI_MODEL;
+    // One direct Gemini model for every user/mode; Google quotas and billing apply.
+    const primaryModel = GEMINI_AI_MODEL;
 
     let responseText: string | null = null;
     let provider = "fallback";
@@ -335,7 +335,7 @@ serve(async (req) => {
     const primary = await callGateway(messages, maxTokens);
     if (primary.text) {
       responseText = primary.text;
-      provider = "-gateway";
+      provider = "google";
       inputTokens = primary.usage?.prompt_tokens ?? estTokens(systemPrompt + contextPrompt);
       outputTokens = primary.usage?.completion_tokens ?? estTokens(primary.text);
     }

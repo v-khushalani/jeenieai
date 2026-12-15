@@ -11,3 +11,7 @@
 
 - Native shell setup (Android back button, status bar, splash) lives only in src/lib/nativeShell.ts and no-ops on web, so web behaviour never changes.
 - Android appId stays ai.jeenie.app forever; Play Store binds the listing to it.
+
+- Standalone auth uses origin-local browserAuthStorage; never forward session credentials to embedding windows.
+- All AI consumers use the shared direct Google SDK adapter and native multimodal conversion; keep provider keys server-only and preserve existing response contracts.
+- Hostinger exports exclude editor-injected packages, metadata, credentials and Git internals; verify the production bundle for platform markers before delivery.

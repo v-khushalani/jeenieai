@@ -9,7 +9,7 @@ export default defineConfig({
     globals: true,
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
-    include: ['src/**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts,jsx,tsx}'],
+    include: ['src/**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts,jsx,tsx}', 'supabase/functions/_shared/*.test.ts'],
     exclude: ['node_modules', 'dist', '.idea', '.git', '.cache', 'e2e'],
     coverage: {
       provider: 'v8',
@@ -27,6 +27,8 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
+      'npm:@google/genai@3.9.0': '@google/genai',
+      'npm:@supabase/supabase-js@2/cors': '@supabase/supabase-js/cors',
     },
   },
 });

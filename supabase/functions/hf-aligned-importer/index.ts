@@ -11,7 +11,7 @@
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { callLovableAiGateway } from "../_shared/ai-gateway.ts";
+import { callGemini } from "../_shared/ai-gateway.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -319,7 +319,7 @@ function mapOpenBookQA(row: any, def: DatasetDef): NormalizedQuestion | null {
 const SUBJECTS_ALLOWED = ["Physics", "Chemistry", "Biology"];
 
 async function tagSciQBatch(questions: string[]): Promise<Array<{ subject: string; chapter: string }>> {
-  const apiKey = Deno.env.get("LOVABLE_API_KEY");
+  const apiKey = Deno.env.get("GEMINI_API_KEY");
   if (!apiKey) {
     // Fallback: keyword classifier
     return questions.map(q => fallbackScienceClassify(q));
@@ -336,7 +336,7 @@ Inputs:
 ${numbered}`;
 
   try {
-    const result = await callLovableAiGateway({
+    const result = await callGemini({
       messages: [
         { role: "system", content: "You are a strict classifier. Output ONLY valid JSON." },
         { role: "user", content: prompt },

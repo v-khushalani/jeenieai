@@ -3,7 +3,7 @@
 // restore proper LaTeX (superscripts, subscripts, fractions, integrals).
 // Safe to re-run: it only touches rows still flagged as `text_quality = 'damaged'`.
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { callLovableAiGateway } from "../_shared/ai-gateway.ts";
+import { callGemini } from "../_shared/ai-gateway.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -31,7 +31,7 @@ async function repairOne(row: any) {
     explanation: row.explanation ?? "",
   };
 
-  const result = await callLovableAiGateway({
+  const result = await callGemini({
     messages: [
       { role: "system", content: SYSTEM },
       { role: "user", content: JSON.stringify(payload) },
@@ -57,9 +57,9 @@ Deno.serve(async (req) => {
     });
   }
 
-  const apiKey = Deno.env.get("LOVABLE_API_KEY");
+  const apiKey = Deno.env.get("GEMINI_API_KEY");
   if (!apiKey) {
-    return new Response(JSON.stringify({ error: "missing LOVABLE_API_KEY" }), {
+    return new Response(JSON.stringify({ error: "missing GEMINI_API_KEY" }), {
       status: 500,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });

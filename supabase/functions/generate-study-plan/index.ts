@@ -1,15 +1,12 @@
+import { websiteCors } from "../_shared/websiteCors.ts";
 import "https://deno.land/x/xhr@0.1.0/mod.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { callLovableAiGateway, gatewayErrorResponse } from "../_shared/ai-gateway.ts";
+import { callGemini, gatewayErrorResponse } from "../_shared/ai-gateway.ts";
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': Deno.env.get('CORS_ORIGIN') || 'https://jeenie.website',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version',
-};
 
 async function callAI(prompt: string): Promise<string> {
-  const result = await callLovableAiGateway({
+  const result = await callGemini({
     messages: [
       { role: "system", content: "You are JEEnie, an expert study planner. Always respond with valid JSON only." },
       { role: "user", content: prompt },
@@ -34,6 +31,7 @@ function parseAIResponse(raw: string): any {
 }
 
 serve(async (req) => {
+  const corsHeaders = websiteCors(req);
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders });
   }
