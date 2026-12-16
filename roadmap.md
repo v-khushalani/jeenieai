@@ -18,7 +18,7 @@
 - [ ] Implement approved landing stats, pricing tone, and Free PYQ access changes (separate request).
 
 # Independent hosting migration
-- [ ] Remove platform runtime hooks and switch AI consumers to direct Gemini.
-- [ ] Prepare Hostinger web bundle and clean standalone source archive.
-- [ ] Run regressions, standalone production build and browser checks.
+- [x] Remove platform runtime hooks and switch AI consumers to direct Gemini; deploy the 10 changed functions.
+- [x] Prepare clean-source exporter, Hostinger routing configuration and release instructions; deliver verified archives.
+- [x] Run 189 regression checks, standalone production build and unsigned browser checks.
 - [ ] Upload to Hostinger and verify production sign-in (requires hosting access).

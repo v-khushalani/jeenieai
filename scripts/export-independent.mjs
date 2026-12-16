@@ -7,7 +7,7 @@ const dest = process.argv[2];
 if (!dest || !path.isAbsolute(dest) || dest.startsWith(root + '/')) throw new Error('Provide an absolute staging directory outside the project.');
 mkdirSync(dest, { recursive: true });
 const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z'], { encoding: 'utf8' }).split('\0').filter(Boolean);
-const skipped = /(^|\/)(\.git|\.lovable|\.oj-cache|node_modules|dist|coverage|build|\.gradle)(\/|$)|(^|\/)\.env(\.|$)|(^|\/)(bun\.lockb?|package-lock\.json|pnpm-lock\.yaml|yarn\.lock)$|^scripts\/export-independent\.mjs$|^android\/app\/src\/main\/assets\/public\//;
+const skipped = /(^|\/)(\.git|\.lovable|\.oj-cache|node_modules|dist|coverage|build|\.gradle)(\/|$)|(^|\/)\.env(\.|$)|(^|\/)(bun\.lockb?|package-lock\.json|pnpm-lock\.yaml|yarn\.lock)$|^scripts\/export-independent\.mjs$|^e2e\/|^supabase\/\.temp\/|(^|\/)(local.properties|.*\.jks|.*\.keystore)$|^android\/app\/src\/main\/assets\/public\//;
 for (const file of files) {
   if (skipped.test(file) || !existsSync(path.join(root, file))) continue;
   const target = path.join(dest, file);

@@ -21,13 +21,13 @@ Allow these exact redirect URLs (preserve other valid app URLs until verified):
 Check Google OAuth configuration retains Supabase's existing provider callback. Do not replace it with the website callback. If using native browser sign-in, verify return-to-app separately on a real phone.
 
 ## Server release
-The changed functions are deployed to the connected Supabase project by this migration when deployment succeeds. The source archive also supports a later independent deployment:
+The 10 changed functions were successfully deployed to the connected Supabase project. The source archive also supports a later independent deployment:
 - bun install
 - bunx supabase login
 - bunx supabase link --project-ref ngduavjaiqyiqjzelfpl
 - bunx supabase functions deploy jeenie
 - Repeat for voice-to-text, text-to-speech, generate-study-plan, extract-pdf-questions, hf-aligned-importer, repair-question-latex, create-batch-order, sync-batch-payment and calculate-topic-mastery as needed.
-GEMINI_API_KEY must remain a server secret. Never ship it in the web ZIP. Preserve Razorpay/VAPID secrets. Google quotas and billing apply; do not advertise guaranteed free or unlimited AI.
+GEMINI_API_KEY must remain a server secret. Never ship it in the web ZIP. Preserve Razorpay/VAPID secrets. Google quotas and billing apply; do not advertise guaranteed free or unlimited AI. The repair-question-latex maintenance endpoint now requires a private REPAIR_SETUP_TOKEN server secret; it stays disabled without it rather than shipping the old public setup token. This does not affect student study flows.
 
 ## Android
 Build the clean source using bun run build, then bunx cap sync android. Compile/sign the AAB with your own Android tools and existing signing key. This migration does not generate a signed Play Store upload or test native OAuth/billing. Never change the app ID.

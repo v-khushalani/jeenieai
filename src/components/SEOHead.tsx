@@ -15,7 +15,7 @@ const DEFAULTS = {
   description:
     'Crack JEE Main, JEE Advanced & NEET with AI-personalized study plans, 50 000+ questions, smart analytics & gamified learning. Start free today!',
   ogImage:
-    'https://storage.googleapis.com/gpt-engineer-file-uploads/pAJVu78QZ6WhuH9D77xLYDt4Fmg2/social-images/social-1775309330380-logo.webp',
+    'https://www.jeenie.website/og-image.jpg',
   url: 'https://www.jeenie.website',
 };
 
