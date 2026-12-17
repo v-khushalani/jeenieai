@@ -3,12 +3,12 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 
-const SETUP_TOKEN = "qa-repair-text-2026-jeenie";
+const SETUP_TOKEN = Deno.env.get("QA_SETUP_TOKEN");
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
-  if (req.headers.get("x-setup-token") !== SETUP_TOKEN) {
+  if (!SETUP_TOKEN || req.headers.get("x-setup-token") !== SETUP_TOKEN) {
     return new Response(JSON.stringify({ error: "forbidden" }), {
       status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
     });

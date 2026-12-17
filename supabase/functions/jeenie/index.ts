@@ -1,3 +1,4 @@
+import { websiteCors } from "../_shared/websiteCors.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import {
@@ -25,10 +26,6 @@ import {
 // truncated responses get the extra headroom, so cost stays minimal.
 const MAX_OUTPUT_TOKENS_CEILING = 4000;
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
-};
 
 // Keep in sync with src/constants/aiLimits.ts
 const FREE_AI_DAILY_LIMIT = 5;
@@ -78,6 +75,7 @@ async function callGateway(
 const estTokens = (s: string) => Math.ceil((s || "").length / 4);
 
 serve(async (req) => {
+  const corsHeaders = { ...websiteCors(req), "Content-Type": "application/json" };
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }

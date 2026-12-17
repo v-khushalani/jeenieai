@@ -3,7 +3,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 
-const SETUP_TOKEN = "qa-seed-users-2026-jeenie";
+const SETUP_TOKEN = Deno.env.get("QA_SETUP_TOKEN");
 
 type Role = "student" | "admin" | "educator" | "super_admin";
 
@@ -17,8 +17,8 @@ interface Spec {
   tier?: "pro" | "pro_plus";
 }
 
-// Uniform pattern: <role>@jeenie.website / Test@1234 — easiest to remember.
-const PASSWORD = "Test@1234";
+// Password must be supplied privately; existing account credentials are not changed by deployment.
+const PASSWORD = Deno.env.get("QA_SEED_PASSWORD");
 const SPECS: Spec[] = [
   { key: "user",     email: "user@jeenie.website",     password: PASSWORD, fullName: "Free User",    role: "student" },
   { key: "pro",      email: "pro@jeenie.website",      password: PASSWORD, fullName: "Pro User",     role: "student", premium: true, tier: "pro" },
@@ -32,7 +32,7 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
   try {
-    if (req.headers.get("x-setup-token") !== SETUP_TOKEN) {
+    if (!PASSWORD || !SETUP_TOKEN || req.headers.get("x-setup-token") !== SETUP_TOKEN) {
       return new Response(JSON.stringify({ error: "forbidden" }), {
         status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });

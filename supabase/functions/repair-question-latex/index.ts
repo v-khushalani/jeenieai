@@ -1,3 +1,4 @@
+import { websiteCors } from "../_shared/websiteCors.ts";
 // Repairs questions whose maths formatting was stripped during import.
 // Sends the damaged text to the direct Gemini Flash model and asks it to
 // restore proper LaTeX (superscripts, subscripts, fractions, integrals).
@@ -5,10 +6,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { callGemini } from "../_shared/ai-gateway.ts";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-setup-token",
-};
 
 const SYSTEM = `You restore broken JEE/NEET question text.
 The text lost its superscripts, subscripts and fraction markup during a bad import, so
@@ -46,6 +43,7 @@ async function repairOne(row: any) {
 }
 
 Deno.serve(async (req) => {
+  const corsHeaders = { ...websiteCors(req), "Content-Type": "application/json" };
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
   // Maintenance stays disabled unless the owner configures a private server token.

@@ -14,9 +14,9 @@ Deno.serve(async (req) => {
     // QA helper: idempotent and intentionally callable without a user JWT.
     // Creates / refreshes a single Pro test account for end-to-end QA.
     // Hardened by a fixed setup token; rotate or delete the function once QA is complete.
-    const SETUP_TOKEN = "qa-pro-setup-2026-jeenie";
+    const SETUP_TOKEN = Deno.env.get("QA_SETUP_TOKEN");
     const setupHeader = req.headers.get("x-setup-token") || "";
-    if (setupHeader !== SETUP_TOKEN) {
+    if (!SETUP_TOKEN || setupHeader !== SETUP_TOKEN) {
       return new Response(JSON.stringify({ error: "forbidden" }), {
         status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });

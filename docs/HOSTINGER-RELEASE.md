@@ -29,6 +29,11 @@ The 10 changed functions were successfully deployed to the connected Supabase pr
 - Repeat for voice-to-text, text-to-speech, generate-study-plan, extract-pdf-questions, hf-aligned-importer, repair-question-latex, create-batch-order, sync-batch-payment and calculate-topic-mastery as needed.
 GEMINI_API_KEY must remain a server secret. Never ship it in the web ZIP. Preserve Razorpay/VAPID secrets. Google quotas and billing apply; do not advertise guaranteed free or unlimited AI. The repair-question-latex maintenance endpoint now requires a private REPAIR_SETUP_TOKEN server secret; it stays disabled without it rather than shipping the old public setup token. This does not affect student study flows.
 
+## Review hardening
+QA seed/reset functions and text-repair maintenance helpers are excluded from the independent source. Their deployed fixed-token authorization is revoked; they now fail closed without private QA_SETUP_TOKEN (and QA_SEED_PASSWORD for seeding). Deployment does not invoke them or change existing account passwords. Previously exposed QA passwords should be changed privately by their owners before public release; this remains an owner action, not an automatic migration reset.
+
+Dataset importing requires a verified administrator. Background continuations are signed server-side and bound to the original running job and parameters. The three remaining Google consumers now use the website origin allowlist. Same-origin camera access remains permitted for group-test QR scanning.
+
 ## Android
 Build the clean source using bun run build, then bunx cap sync android. Compile/sign the AAB with your own Android tools and existing signing key. This migration does not generate a signed Play Store upload or test native OAuth/billing. Never change the app ID.
 

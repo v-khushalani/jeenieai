@@ -1,3 +1,5 @@
+import { websiteCors } from "../_shared/websiteCors.ts";
+import { authenticatedImportAdmin, signContinuation, verifyContinuation } from "../_shared/importAuthorization.ts";
 // HF Aligned Importer
 // ---------------------------------------------------------------
 // Streams rows from a small, curated set of Hugging Face datasets
@@ -13,11 +15,6 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { callGemini } from "../_shared/ai-gateway.ts";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Content-Type": "application/json",
-};
 
 const HF = "https://datasets-server.huggingface.co";
 const PAGE_SIZE = 100; // HF rows API hard cap
@@ -694,14 +691,18 @@ async function runImportChunk(supabase: any, jobId: string, key: DatasetKey, def
 function scheduleNextChunk(jobId: string, datasetKey: DatasetKey, maxRows: number, offset: number) {
   const url = `${Deno.env.get("SUPABASE_URL")}/functions/v1/hf-aligned-importer`;
   const functionKey = Deno.env.get("SUPABASE_ANON_KEY") || Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
-  const promise = fetch(url, {
+  const body = { action: "continue", jobId, datasetKey, maxRows, offset, expires: Date.now() + 5 * 60_000 };
+  const promise = signContinuation(body, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "").then(signature => fetch(url, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       apikey: functionKey,
       Authorization: `Bearer ${functionKey}`,
+      "x-import-signature": signature,
     },
-    body: JSON.stringify({ action: "continue", jobId, datasetKey, maxRows, offset }),
+    body: JSON.stringify(body),
+  })).then(response => {
+    if (!response.ok) throw new Error(`HF continuation rejected (${response.status})`);
   }).catch((e) => console.error("Failed to schedule next HF import chunk", e));
   if (typeof EdgeRuntime !== "undefined" && (EdgeRuntime as any).waitUntil) {
     (EdgeRuntime as any).waitUntil(promise);
@@ -733,6 +734,7 @@ async function handleStatus(body: any, supabase: any) {
 
 // ---------- Serve ----------
 serve(async (req) => {
+  const corsHeaders = { ...websiteCors(req), "Content-Type": "application/json" };
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
   try {
@@ -741,18 +743,23 @@ serve(async (req) => {
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
     );
 
-    // Try to surface caller id for audit (optional)
-    let userId: string | null = null;
-    const auth = req.headers.get("Authorization");
-    if (auth?.startsWith("Bearer ")) {
-      try {
-        const { data } = await supabase.auth.getUser(auth.slice(7));
-        userId = data?.user?.id ?? null;
-      } catch { /* ignore */ }
-    }
-
     const body = await req.json();
     const action = body?.action || "preview";
+    const signature = req.headers.get("x-import-signature");
+    let userId: string | null = null;
+    if (action === "continue" && signature) {
+      if (!await verifyContinuation(body, signature, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "")) {
+        return new Response(JSON.stringify({ error: "Forbidden" }), { status: 403, headers: corsHeaders });
+      }
+      // A signed continuation may only resume its original running job and parameters.
+      const { data: job, error } = await supabase.from("import_jobs").select("status,options,total").eq("id", body.jobId).maybeSingle();
+      if (error || !job || job.status !== "running" || job.options?.datasetKey !== body.datasetKey || job.options?.maxRows !== body.maxRows || Number(job.total) !== body.offset) {
+        return new Response(JSON.stringify({ error: "Invalid continuation" }), { status: 409, headers: corsHeaders });
+      }
+    } else {
+      userId = await authenticatedImportAdmin(supabase, req.headers.get("Authorization"));
+      if (!userId) return new Response(JSON.stringify({ error: "Administrator access required" }), { status: 403, headers: corsHeaders });
+    }
 
     let result: any;
     if (action === "preview") result = await handlePreview(body);
