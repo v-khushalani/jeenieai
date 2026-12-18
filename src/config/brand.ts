@@ -1,7 +1,5 @@
 // Single source of truth for JEEnie brand voice + visuals.
-import mascotIdle from '@/assets/jeenie-mascot.png';
-import mascotCheer from '@/assets/jeenie-mascot-cheer.png';
-import mascotThink from '@/assets/jeenie-mascot-think.png';
+import brandLogo from '@/assets/jeenie-logo.png';
 
 export const BRAND = {
   name: 'JEEnie',
@@ -14,13 +12,8 @@ export const BRAND = {
   labName: 'JEEnie Lab',
 } as const;
 
-export type MascotMood = 'idle' | 'cheer' | 'think';
-
-export const MASCOT: Record<MascotMood, string> = {
-  idle: mascotIdle,
-  cheer: mascotCheer,
-  think: mascotThink,
-};
+/** The registered brain logo is the only brand image. */
+export const BRAND_LOGO = brandLogo;
 
 /** Rotating Hinglish lines shown while the app loads. */
 export const LOADING_LINES = [
@@ -37,27 +30,22 @@ export const EMPTY_LINES = {
   missions: {
     title: 'Aaj ka mission khaali hai',
     body: 'Ek chapter chun le, baaki JEEnie sambhal lega.',
-    mood: 'think' as MascotMood,
   },
   doubts: {
     title: 'Koi doubt nahi? Sach me?',
     body: 'Pooch le kuch bhi — physics se lekar life tak.',
-    mood: 'idle' as MascotMood,
   },
   community: {
     title: 'Yahan abhi sannata hai',
     body: 'Pehla message tu daal — legend ban ja.',
-    mood: 'cheer' as MascotMood,
   },
   generic: {
     title: 'Yahan abhi kuch nahi hai',
     body: 'Thoda scroll kar ya shuru kar — JEEnie ready hai.',
-    mood: 'idle' as MascotMood,
   },
   notFound: {
     title: '404 — Yeh page gayab hai',
     body: 'JEEnie ne bhi dhoonda, mila nahi. Chal wapas chalte hain.',
-    mood: 'think' as MascotMood,
   },
 } as const;
 

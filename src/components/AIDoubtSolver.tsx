@@ -21,7 +21,7 @@ import type { JeenieMode } from "@/services/api/types";
 import { motion, AnimatePresence } from "framer-motion";
 import { useDraggable } from "@/hooks/useDraggable";
 
-import jeenieMascot from '@/assets/jeenie-mascot.png';
+import { BRAND_LOGO } from '@/config/brand';
 
 import 'katex/dist/katex.min.css';
 
@@ -242,12 +242,12 @@ const AIDoubtSolver: React.FC<AIDoubtSolverProps> = ({
                 className={`w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-[#013062] flex items-end justify-center shadow-[0_12px_40px_rgba(1,48,98,0.45)] ring-2 ring-white/40 hover:ring-4 hover:ring-blue-300/50 relative group transition-[opacity,box-shadow] duration-300 ${!isCurrentAnswered ? 'opacity-60 hover:opacity-100' : 'opacity-100'}`}
               >
                 <img
-                  src={jeenieMascot}
+                  src={BRAND_LOGO}
                   alt="JEEnie"
                   loading="lazy"
-                  width={1024}
-                  height={1024}
-                  className={`w-[44px] h-[44px] sm:w-[52px] sm:h-[52px] object-contain object-bottom drop-shadow-[0_4px_10px_rgba(0,0,0,0.35)] pointer-events-none ${loading || typing ? 'animate-bounce' : ''}`}
+                  width={512}
+                  height={512}
+                  className={`w-full h-full rounded-full object-cover pointer-events-none ${loading || typing ? 'animate-pulse' : ''}`}
                 />
 
                 {/* Side Tag */}
@@ -292,7 +292,7 @@ const AIDoubtSolver: React.FC<AIDoubtSolverProps> = ({
             <div className="shrink-0 px-4 sm:px-5 py-3 sm:py-4 border-b border-slate-100 bg-white flex items-center justify-between cursor-default">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-[14px] bg-gradient-to-br from-[#013062] to-[#024080] flex items-end justify-center overflow-hidden shadow-md shadow-blue-900/20 ring-2 ring-sky-400/40">
-                  <img src={jeenieMascot} alt="JEEnie" loading="lazy" width={1024} height={1024} className="w-8 h-8 object-contain object-bottom" />
+                  <img src={BRAND_LOGO} alt="JEEnie" loading="lazy" width={512} height={512} className="w-full h-full object-cover" />
                 </div>
                 <div>
                   <h3 className="font-extrabold text-slate-900 text-[17px] tracking-tight leading-tight">JEEnie</h3>
