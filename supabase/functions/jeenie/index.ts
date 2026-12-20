@@ -1,4 +1,3 @@
-import { websiteCors } from "../_shared/websiteCors.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import {
@@ -15,9 +14,9 @@ import {
   type Tier,
 } from "../_shared/jeeniePrompt.ts";
 import {
-  callGemini,
+  callLovableAiGateway,
   gatewayErrorResponse,
-  GEMINI_AI_MODEL,
+  LOVABLE_AI_MODEL,
   type GatewayMessage,
 } from "../_shared/ai-gateway.ts";
 
@@ -26,6 +25,10 @@ import {
 // truncated responses get the extra headroom, so cost stays minimal.
 const MAX_OUTPUT_TOKENS_CEILING = 4000;
 
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
+};
 
 // Keep in sync with src/constants/aiLimits.ts
 const FREE_AI_DAILY_LIMIT = 5;
@@ -67,7 +70,7 @@ async function callGateway(
   messages: GatewayMessage[],
   maxTokens: number,
 ): Promise<{ text: string | null; usage?: { prompt_tokens?: number; completion_tokens?: number }; finishReason?: string }> {
-  const result = await callGemini({ messages, maxTokens, temperature: 0.7 });
+  const result = await callLovableAiGateway({ messages, maxTokens, temperature: 0.7 });
   return { text: result.text, usage: result.usage, finishReason: result.finishReason };
 }
 
@@ -75,7 +78,6 @@ async function callGateway(
 const estTokens = (s: string) => Math.ceil((s || "").length / 4);
 
 serve(async (req) => {
-  const corsHeaders = { ...websiteCors(req), "Content-Type": "application/json" };
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }
@@ -123,7 +125,7 @@ serve(async (req) => {
         { role: "user", content: `Roast me on "${topic}" (${Math.round(accuracy)}%). One complete line (max ~30 words) ending with a full punchline + punctuation. Never stop mid-sentence. Go.` },
       ];
 
-      let roastText = (await callGemini({
+      let roastText = (await callLovableAiGateway({
         messages: messages as GatewayMessage[],
         temperature: 1.1,
         maxTokens: 600,
@@ -320,8 +322,8 @@ serve(async (req) => {
       messages.push({ role: "user", content: contextPrompt });
     }
 
-    // One direct Gemini model for every user/mode; Google quotas and billing apply.
-    const primaryModel = GEMINI_AI_MODEL;
+    // Single free-tier model for every user/mode — no paid Pro model routing.
+    const primaryModel = LOVABLE_AI_MODEL;
 
     let responseText: string | null = null;
     let provider = "fallback";
@@ -333,7 +335,7 @@ serve(async (req) => {
     const primary = await callGateway(messages, maxTokens);
     if (primary.text) {
       responseText = primary.text;
-      provider = "google";
+      provider = "-gateway";
       inputTokens = primary.usage?.prompt_tokens ?? estTokens(systemPrompt + contextPrompt);
       outputTokens = primary.usage?.completion_tokens ?? estTokens(primary.text);
     }

@@ -212,7 +212,7 @@ export function computeMaxTokens(
 
 
 
-// Approximate telemetry rate. Billing remains authoritative in the Google AI project usage reports.
+// Approximate telemetry rate. Billing remains authoritative in Lovable AI usage logs.
 const RATE_USD_PER_TOKEN: Record<string, { input: number; output: number }> = {
   "google/gemini-3.7-flash": { input: 0.10 / 1_000_000, output: 0.40 / 1_000_000 },
 };

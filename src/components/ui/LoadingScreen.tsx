@@ -1,6 +1,6 @@
 import React from 'react';
 import { Loader2 } from 'lucide-react';
-import LogoBadge from '@/components/brand/LogoBadge';
+import MascotBadge from '@/components/brand/MascotBadge';
 import { BRAND, LOADING_LINES } from '@/config/brand';
 
 interface LoadingScreenProps {
@@ -28,7 +28,7 @@ const LoadingScreen = React.forwardRef<HTMLDivElement, LoadingScreenProps>(
         className="min-h-screen flex flex-col items-center justify-center px-6 py-10 bg-[radial-gradient(circle_at_top,hsl(var(--primary)/0.10),transparent_35%),linear-gradient(180deg,hsl(var(--background)),hsl(var(--secondary)/0.6))] text-foreground"
       >
         <div className="w-full max-w-sm rounded-3xl border border-border/60 bg-card/80 backdrop-blur-xl shadow-2xl shadow-primary/10 px-6 py-8 flex flex-col items-center text-center">
-          <LogoBadge size={84} glow float className="mb-4" />
+          <MascotBadge mood="think" size={84} glow float className="mb-4" />
 
           <div className="inline-flex items-center gap-2 rounded-full border border-primary/15 bg-primary/5 px-3 py-1 text-[11px] font-semibold tracking-[0.18em] text-primary uppercase">
             <Loader2 className="h-3 w-3 animate-spin" />

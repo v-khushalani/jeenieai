@@ -16,17 +16,3 @@
 
 ## Existing work outside this request
 - [ ] Implement approved landing stats, pricing tone, and Free PYQ access changes (separate request).
-
-# Independent hosting migration
-- [x] Remove platform runtime hooks and switch AI consumers to direct Gemini; deploy the 10 changed functions.
-- [x] Prepare clean-source exporter, Hostinger routing configuration and release instructions; deliver verified archives.
-- [x] Run 189 regression checks, standalone production build and unsigned browser checks.
-- [ ] Upload to Hostinger and verify production sign-in (requires hosting access).
-
-# Independent release review fixes
-- [x] Remove QA helpers and fixed credentials from exports; revoke fixed-token access without changing existing accounts.
-- [x] Require administrators for imports and signed, job-bound background continuations.
-- [x] Apply website origins consistently and restore same-origin QR camera permission.
-- [x] Run 194 regression checks and live denial checks; replace both archives with corrected releases.
-- [ ] Verify real Hostinger sign-in, QR camera and Android behavior (requires hosting access and a device).
-- [ ] Owner decision on previously exposed QA account credentials; current passwords preserved.

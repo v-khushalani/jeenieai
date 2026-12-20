@@ -1,11 +1,14 @@
-import { websiteCors } from "../_shared/websiteCors.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { callGemini } from "../_shared/ai-gateway.ts";
+import { callLovableAiGateway } from "../_shared/ai-gateway.ts";
 
+const corsHeaders = {
+  "Access-Control-Allow-Origin": Deno.env.get("CORS_ORIGIN") || "https://jeenie.website",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
+};
 
 // ====================================================================
-//  📄 PDF QUESTION EXTRACTION — Direct Gemini Vision
+//  📄 PDF QUESTION EXTRACTION — Gemini Vision through Lovable AI Gateway
 // ====================================================================
 
 interface ExtractedQuestion {
@@ -81,7 +84,7 @@ async function callAIVision(imageBase64: string, prompt: string, mimeType: strin
   try {
     console.log("[ADMIN] 🔄 PDF: Trying JEEnie Gemini Vision...");
     const cleanBase64 = imageBase64.replace(/^data:image\/\w+;base64,/, "");
-    const result = await callGemini({
+    const result = await callLovableAiGateway({
       messages: [{
           role: "user",
           content: [
@@ -98,7 +101,6 @@ async function callAIVision(imageBase64: string, prompt: string, mimeType: strin
 }
 
 serve(async (req) => {
-  const corsHeaders = websiteCors(req);
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }

@@ -6,7 +6,6 @@ import './index.css';
 import { initSentry } from '@/lib/sentry';
 import { initMixpanel } from '@/integrations/analytics';
 import safeLocalStorage from '@/utils/safeStorage';
-import { initNativeShell } from '@/lib/nativeShell';
 
 declare global {
   interface Window {
@@ -52,7 +51,6 @@ if (!container) {
   throw new Error("Root element not found");
 }
 
-void initNativeShell();
 const root = createRoot(container);
 
 root.render(

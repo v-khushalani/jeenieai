@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Maximize2, Minimize2, X, Loader2, AlertTriangle,  ShieldAlert } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import AnnotationOverlay from './AnnotationOverlay';
-import LogoBadge from '@/components/brand/LogoBadge';
+import MascotBadge from '@/components/brand/MascotBadge';
 import { BRAND } from '@/config/brand';
 import { useAuth } from '@/contexts/AuthContext';
 
@@ -419,7 +419,7 @@ const SimulationViewer: React.FC<SimulationViewerProps> = ({
         {!hideHeader && (
           <div className="flex items-center justify-between gap-2 px-3 py-2 bg-primary text-primary-foreground shrink-0">
             <div className="flex items-center gap-2 min-w-0">
-              <LogoBadge size={22} />
+              <MascotBadge mood="idle" size={22} />
               <span className="text-[11px] font-bold uppercase tracking-[0.16em] opacity-90 hidden xs:inline">
                 {BRAND.labName}
               </span>
@@ -533,7 +533,7 @@ const SimulationViewer: React.FC<SimulationViewerProps> = ({
         {/* Powered by JEEnie footer strip */}
         <div className="flex items-center justify-between gap-3 px-3 py-1.5 bg-card/95 border-t border-primary/15 text-[10px] text-muted-foreground shrink-0">
           <span className="flex items-center gap-1.5 font-semibold tracking-wide text-foreground/80">
-            <LogoBadge size={14} />
+            <MascotBadge mood="idle" size={14} />
             {BRAND.poweredBy} · {BRAND.site}
           </span>
           <span className="truncate opacity-70">{institute}</span>

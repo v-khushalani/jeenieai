@@ -1,15 +1,17 @@
-import { websiteCors } from "../_shared/websiteCors.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { callGemini, gatewayErrorResponse } from "../_shared/ai-gateway.ts";
+import { callLovableAiGateway, gatewayErrorResponse } from "../_shared/ai-gateway.ts";
 
+const corsHeaders = {
+  'Access-Control-Allow-Origin': Deno.env.get('CORS_ORIGIN') || 'https://jeenie.website',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version',
+};
 
 // ====================================================================
-//  🎤 VOICE-TO-TEXT — Direct Gemini multimodal
+//  🎤 VOICE-TO-TEXT — Gemini multimodal through Lovable AI Gateway
 // ====================================================================
 
 serve(async (req) => {
-  const corsHeaders = websiteCors(req);
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
   }
@@ -52,7 +54,7 @@ serve(async (req) => {
     const mimeType = dataUrlMatch?.[1] || (typeof requestedMimeType === 'string' ? requestedMimeType : 'audio/webm');
     const cleanBase64 = dataUrlMatch?.[2] || String(audio);
     const format = mimeType.split('/')[1]?.split(';')[0] || 'webm';
-    const result = await callGemini({
+    const result = await callLovableAiGateway({
       messages: [{
         role: 'user',
         content: [

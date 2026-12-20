@@ -1,11 +1,16 @@
-import { websiteCors } from "../_shared/websiteCors.ts";
 // Repairs questions whose maths formatting was stripped during import.
-// Sends the damaged text to the direct Gemini Flash model and asks it to
+// Sends the damaged text to the free Gemini Flash model and asks it to
 // restore proper LaTeX (superscripts, subscripts, fractions, integrals).
 // Safe to re-run: it only touches rows still flagged as `text_quality = 'damaged'`.
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { callGemini } from "../_shared/ai-gateway.ts";
+import { callLovableAiGateway } from "../_shared/ai-gateway.ts";
 
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-setup-token",
+};
+
+const SETUP_TOKEN = "qa-repair-latex-2026-jeenie";
 
 const SYSTEM = `You restore broken JEE/NEET question text.
 The text lost its superscripts, subscripts and fraction markup during a bad import, so
@@ -26,7 +31,7 @@ async function repairOne(row: any) {
     explanation: row.explanation ?? "",
   };
 
-  const result = await callGemini({
+  const result = await callLovableAiGateway({
     messages: [
       { role: "system", content: SYSTEM },
       { role: "user", content: JSON.stringify(payload) },
@@ -43,21 +48,18 @@ async function repairOne(row: any) {
 }
 
 Deno.serve(async (req) => {
-  const corsHeaders = { ...websiteCors(req), "Content-Type": "application/json" };
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
-  // Maintenance stays disabled unless the owner configures a private server token.
-  const setupToken = Deno.env.get("REPAIR_SETUP_TOKEN");
-  if (!setupToken || req.headers.get("x-setup-token") !== setupToken) {
+  if (req.headers.get("x-setup-token") !== SETUP_TOKEN) {
     return new Response(JSON.stringify({ error: "forbidden" }), {
       status: 403,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   }
 
-  const apiKey = Deno.env.get("GEMINI_API_KEY");
+  const apiKey = Deno.env.get("LOVABLE_API_KEY");
   if (!apiKey) {
-    return new Response(JSON.stringify({ error: "missing GEMINI_API_KEY" }), {
+    return new Response(JSON.stringify({ error: "missing LOVABLE_API_KEY" }), {
       status: 500,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
