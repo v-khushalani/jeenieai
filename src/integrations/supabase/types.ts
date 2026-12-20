@@ -3065,11 +3065,14 @@ export type Database = {
           display_order: number | null
           estimated_hours: number | null
           estimated_time: number | null
+          exam_codes: string[]
           id: string
           is_active: boolean | null
           is_free: boolean | null
           name: string | null
           slug: string | null
+          syllabus_status: string | null
+          topic_code: string | null
           topic_name: string | null
           topic_number: number | null
           updated_at: string | null
@@ -3083,11 +3086,14 @@ export type Database = {
           display_order?: number | null
           estimated_hours?: number | null
           estimated_time?: number | null
+          exam_codes?: string[]
           id?: string
           is_active?: boolean | null
           is_free?: boolean | null
           name?: string | null
           slug?: string | null
+          syllabus_status?: string | null
+          topic_code?: string | null
           topic_name?: string | null
           topic_number?: number | null
           updated_at?: string | null
@@ -3100,11 +3106,14 @@ export type Database = {
           display_order?: number | null
           estimated_hours?: number | null
           estimated_time?: number | null
+          exam_codes?: string[]
           id?: string
           is_active?: boolean | null
           is_free?: boolean | null
           name?: string | null
           slug?: string | null
+          syllabus_status?: string | null
+          topic_code?: string | null
           topic_name?: string | null
           topic_number?: number | null
           updated_at?: string | null
