@@ -1,0 +1,3 @@
+ALTER FUNCTION public.get_my_practice_summary() SECURITY INVOKER;
+ALTER FUNCTION public.get_leaderboard_with_stats(integer) SECURITY INVOKER;
+COMMENT ON FUNCTION public.get_practice_leaderboard(text,integer) IS 'Intentional authenticated SECURITY DEFINER public leaderboard aggregation: validates period, exposes only public ranking fields, excludes hidden accounts except auth.uid(), never exposes individual attempts or emails.';

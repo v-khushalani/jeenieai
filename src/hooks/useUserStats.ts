@@ -6,6 +6,7 @@ import StreakService from '@/services/streakService';
 import { logger } from '@/utils/logger';
 import { normalizeProgram, PROGRAM_SUBJECTS } from '@/utils/programConfig';
 import { parseGrade } from '@/utils/gradeParser';
+import { summarizePractice, type PracticeSummary } from '@/lib/practiceStats';
 
 export interface UserStats {
   totalQuestions: number;
@@ -13,7 +14,8 @@ export interface UserStats {
   questionsWeek: number;
   correctAnswers: number;
   accuracy: number;
-  todayAccuracy: number;
+  todayAccuracy: number | null;
+  weeklyAccuracy: number | null;
   accuracyChange: number | null;
   streak: number;
   rank: number | null;
@@ -53,14 +55,10 @@ export const useUserStats = () => {
       await StreakService.refreshDynamicGoal(user.id).catch(() => null);
 
       // PARALLEL: fetch everything independent in one round-trip batch.
-      const istOffset = 5.5 * 60 * 60 * 1000;
-      const todayStr = new Date(Date.now() + istOffset).toISOString().split('T')[0];
-
       const [
         profileRes,
         attemptsRes,
-        countRes,
-        dailyProgRes,
+        summaryRes,
         leaderboardRes,
         levelInfoRes,
       ] = await Promise.all([
@@ -73,21 +71,11 @@ export const useUserStats = () => {
           .from("question_attempts")
           .select("is_correct, created_at, question_id, mode")
           .eq("user_id", user.id)
-          .neq("mode", "test")
+          .or("mode.is.null,mode.neq.test")
+          .is("test_session_id", null)
           .order("created_at", { ascending: false })
           .limit(3000),
-        supabase
-          .from('question_attempts')
-          .select('*', { count: 'exact', head: true })
-          .eq('user_id', user.id)
-          .neq('mode', 'test'),
-        supabase
-          .from('daily_progress')
-          .select('questions_completed, questions_correct')
-          .eq('user_id', user.id)
-          .eq('date', todayStr)
-          .order('created_at', { ascending: false })
-          .limit(1),
+        supabase.rpc('get_my_practice_summary'),
         Promise.resolve(supabase.rpc('get_leaderboard_with_stats', { limit_count: 100 })).catch(() => ({ data: null } as any)),
         PointsService.getUserPoints(user.id).catch(() => null),
       ]);
@@ -122,72 +110,19 @@ export const useUserStats = () => {
         chapter: questionMeta[a.question_id]?.chapter || null,
       }));
 
-      // Date calculations
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      const weekAgo = new Date();
-      weekAgo.setDate(weekAgo.getDate() - 7);
-      weekAgo.setHours(0, 0, 0, 0);
-      const twoWeeksAgo = new Date();
-      twoWeeksAgo.setDate(twoWeeksAgo.getDate() - 14);
-      twoWeeksAgo.setHours(0, 0, 0, 0);
-
-      const attemptsWithDate = attempts
-        .map(a => {
-          const d = new Date(a.created_at);
-          return isNaN(d.getTime()) ? null : { ...a, parsedDate: d };
-        })
-        .filter(Boolean) as any[];
-
-      // Use authoritative count from question_attempts (already fetched in parallel above).
-      let trueTotal = attemptsWithDate.length;
-      const practiceCount = (countRes as any)?.count;
-      if (typeof practiceCount === 'number') trueTotal = practiceCount;
-      const totalQuestions = trueTotal;
-      // Source of truth: profiles.overall_accuracy (auto-synced by DB trigger).
-      // Falls back to live aggregate from sampled attempts if profile value is null.
-      const liveAccuracy = attemptsWithDate.length > 0
-        ? Math.round((attemptsWithDate.filter(a => a.is_correct).length / attemptsWithDate.length) * 100)
-        : 0;
-      const accuracy = profileData?.overall_accuracy != null
-        ? Math.round(Number(profileData.overall_accuracy))
-        : liveAccuracy;
-      const correctAnswers = Math.round((totalQuestions * accuracy) / 100);
-
-      // Today's stats — use daily_progress (already fetched above)
-      let todayTotal = 0;
-      let todayCorrect = 0;
-      const dailyProg = (dailyProgRes as any)?.data?.[0] || null;
-
-      if (dailyProg) {
-        todayTotal = dailyProg.questions_completed || 0;
-        todayCorrect = dailyProg.questions_correct || 0;
-      } else {
-        // Fallback to counting attempts
-        const todayAttempts = attemptsWithDate.filter(a => {
-          const d = new Date(a.parsedDate);
-          d.setHours(0, 0, 0, 0);
-          return d.getTime() === today.getTime();
-        });
-        todayTotal = todayAttempts.length;
-        todayCorrect = todayAttempts.filter(a => a.is_correct).length;
-      }
-
-      const todayAccuracy = todayTotal > 0 ? Math.round((todayCorrect / todayTotal) * 100) : 0;
-
-      // Week stats
-      const weekAttempts = attemptsWithDate.filter(a => a.parsedDate >= weekAgo);
-      const weekCorrect = weekAttempts.filter(a => a.is_correct).length;
-      const weekAccuracy = weekAttempts.length > 0 ? Math.round((weekCorrect / weekAttempts.length) * 100) : 0;
-
-      // Previous week
-      const prevWeekAttempts = attemptsWithDate.filter(a => a.parsedDate >= twoWeeksAgo && a.parsedDate < weekAgo);
-      const prevWeekCorrect = prevWeekAttempts.filter(a => a.is_correct).length;
-      const prevWeekAccuracy = prevWeekAttempts.length > 0 ? Math.round((prevWeekCorrect / prevWeekAttempts.length) * 100) : null;
-      // null = not enough prior-week data to compare; do not show "0% week" in UI
-      const accuracyChange: number | null = prevWeekAccuracy === null
-        ? null
-        : Math.round((weekAccuracy - prevWeekAccuracy) * 10) / 10;
+      if (summaryRes.error) throw summaryRes.error;
+      const summary = summaryRes.data as unknown as PracticeSummary;
+      if (!summary) throw new Error('Practice statistics unavailable');
+      const recent = summarizePractice(summary);
+      const totalQuestions = Number(summary.total);
+      const correctAnswers = Number(summary.correct);
+      const accuracy = recent.accuracy ?? 0;
+      const todayTotal = Number(summary.today_total);
+      const todayAccuracy = recent.todayAccuracy;
+      const weeklyAccuracy = recent.weeklyAccuracy;
+      const accuracyChange = recent.accuracyChange;
+      const attemptsWithDate = attempts.map(a => ({ ...a, parsedDate: new Date(a.created_at) }))
+        .filter(a => !isNaN(a.parsedDate.getTime()));
 
       const streak = profileData.current_streak || 0;
 
@@ -296,10 +231,11 @@ export const useUserStats = () => {
       setStats({
         totalQuestions,
         questionsToday: todayTotal,
-        questionsWeek: weekAttempts.length,
+        questionsWeek: Number(summary.week_total),
         correctAnswers,
         accuracy,
         todayAccuracy,
+        weeklyAccuracy,
         accuracyChange,
         streak,
         rank,

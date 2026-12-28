@@ -11,14 +11,14 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { logger } from "@/utils/logger";
-import { fetchAllPaginated } from "@/utils/supabasePagination";
 
 interface LeaderboardUser {
   id: string;
   full_name: string;
   avatar_url?: string;
   total_questions: number;
-  accuracy: number;
+  accuracy: number | null;
+  is_private: boolean;
   total_points: number;
   streak: number;
   rank: number;
@@ -49,175 +49,26 @@ const Leaderboard: React.FC<LeaderboardProps> = ({ compact = false }) => {
       if (showLoader) setLoading(true);
       else setIsRefreshing(true);
 
-      // Compute date range for the selected time filter
-      const now = new Date();
-      let sinceDate: string | null = null;
-      if (timeFilter === 'today') {
-        sinceDate = now.toISOString().split('T')[0] + 'T00:00:00.000Z';
-      } else if (timeFilter === 'week') {
-        const weekAgo = new Date(now);
-        weekAgo.setDate(weekAgo.getDate() - 7);
-        sinceDate = weekAgo.toISOString();
-      }
-      // 'alltime' → sinceDate stays null (no filter)
-
-      // Use RPC function to get leaderboard with aggregated stats (bypasses RLS)
-      const { data: leaderboardData, error: rpcError } = await (supabase.rpc as any)('get_leaderboard_with_stats', { limit_count: 100 });
-
-      if (rpcError) {
-        logger.error('Leaderboard RPC error:', rpcError);
-        // Fallback to profiles-only fetch if RPC fails (migration not applied)
-        const { data: profiles, error: profileError } = await (supabase as any)
-          .from('profiles_public')
-          .select('id, full_name, avatar_url, total_points, current_streak, total_questions_solved, overall_accuracy')
-          .order('total_points', { ascending: false })
-          .limit(100);
-
-        if (profileError || !profiles) {
-          logger.error('Profile fetch error:', profileError);
-          setTopUsers([]);
-          setCurrentUser(null);
-          setLoading(false);
-          return;
-        }
-
-        // Build user stats from profile data (fallback)
-        const userStats: LeaderboardUser[] = (profiles as any[])
-          .filter((p: any) => p.id)
-          .map((profile: any, index: number) => {
-            const currentRank = index + 1;
-            return {
-              id: profile.id,
-              full_name: getDisplayName(profile.full_name),
-              avatar_url: profile.avatar_url || undefined,
-              total_questions: profile.total_questions_solved || 0,
-              accuracy: profile.overall_accuracy ? Math.round(Number(profile.overall_accuracy)) : 0,
-              total_points: profile.total_points || 0,
-              streak: profile.current_streak || 0,
-              rank: currentRank,
-              rank_change: 0,
-              questions_today: 0
-            };
-          });
-
-        setTopUsers(userStats.slice(0, 10));
-        const current = userStats.find(u => u.id === user?.id);
-        setCurrentUser(current || null);
-        setLoading(false);
-        return;
-      }
-
-      if (!leaderboardData || (leaderboardData as any[]).length === 0) {
-        logger.info('No leaderboard data found');
-        setTopUsers([]);
-        setCurrentUser(null);
-        setLoading(false);
-        return;
-      }
-
-      logger.info('Fetched leaderboard data', { count: (leaderboardData as any[]).length, timeFilter });
-
-      // For time-filtered views, re-rank by questions in period using question_attempts
-      let periodQuestionCounts: Record<string, number> = {};
-      if (sinceDate) {
-        const userIds = (leaderboardData as any[]).map((e: any) => e.id);
-        // Use paginated fetch to avoid 1000-row limit
-        const periodAttempts = await fetchAllPaginated<{ user_id: string }>(() =>
-          supabase
-            .from('question_attempts')
-            .select('user_id')
-            .in('user_id', userIds)
-            .gte('created_at', sinceDate)
-        );
-
-        for (const attempt of periodAttempts) {
-          periodQuestionCounts[attempt.user_id] = (periodQuestionCounts[attempt.user_id] || 0) + 1;
-        }
-      }
-
-      // Build user stats from RPC result
-      let userStats: LeaderboardUser[] = (leaderboardData as any[])
-        .filter((entry: any) => entry.id)
-        .map((entry: any) => {
-          return {
-            id: entry.id,
-            full_name: getDisplayName(entry.full_name),
-            avatar_url: entry.avatar_url || undefined,
-            total_questions: Number(entry.total_questions) || 0,
-            accuracy: entry.accuracy ? Math.round(Number(entry.accuracy)) : 0,
-            total_points: entry.total_points || 0,
-            streak: entry.current_streak || 0,
-            rank: 0,
-            rank_change: 0,
-            questions_today: 0
-          };
-        });
-
-      // Re-sort by period question count when filtering by time, but keep users with zero activity
-      if (sinceDate) {
-        userStats = userStats.sort(
-          (a, b) => (periodQuestionCounts[b.id] || 0) - (periodQuestionCounts[a.id] || 0)
-        );
-      }
-
-      // Assign ranks after sorting
-      userStats.forEach((u, index) => {
-        u.rank = index + 1;
+      // Aggregate on the server: other students' attempts are private under RLS.
+      const { data, error } = await supabase.rpc('get_practice_leaderboard', {
+        p_period: timeFilter, limit_count: 100,
       });
-
-      // Make sure the signed-in user is always visible, even before they have scores.
-      if (user?.id && !userStats.some((u) => u.id === user.id)) {
-        const { data: currentProfile } = await supabase
-          .from('profiles')
-          .select('id, full_name, avatar_url, total_points, current_streak, total_questions_solved, overall_accuracy')
-          .eq('id', user.id)
-          .maybeSingle();
-
-        if (currentProfile?.id) {
-          userStats.push({
-            id: currentProfile.id,
-            full_name: getDisplayName(currentProfile.full_name),
-            avatar_url: currentProfile.avatar_url || undefined,
-            total_questions: Number((currentProfile as any).total_questions_solved) || 0,
-            accuracy: Math.round(Number((currentProfile as any).overall_accuracy) || 0),
-            total_points: Number((currentProfile as any).total_points) || 0,
-            streak: Number((currentProfile as any).current_streak) || 0,
-            rank: userStats.length + 1,
-            rank_change: 0,
-            questions_today: 0,
-          });
-        }
-      }
-
-      // Hidden accounts (e.g. owner's own account) still get an accurate private rank.
-      if (user?.id && sinceDate && periodQuestionCounts[user.id] === undefined) {
-        const { count } = await supabase
-          .from('question_attempts')
-          .select('id', { count: 'exact', head: true })
-          .eq('user_id', user.id)
-          .gte('created_at', sinceDate);
-        periodQuestionCounts[user.id] = count || 0;
-      }
-      userStats.sort((a, b) =>
-        sinceDate
-          ? (periodQuestionCounts[b.id] || 0) - (periodQuestionCounts[a.id] || 0)
-          : (b.total_points - a.total_points) || (b.total_questions - a.total_questions)
-      );
-
-      userStats.forEach((u, index) => {
-        u.rank = index + 1;
-      });
-
-      // Find current user
-      const current = userStats.find(u => u.id === user?.id);
-      if (current) {
-        setCurrentUser(current);
-        logger.info('Your rank', { rank: current.rank, points: current.total_points, questions: current.total_questions, accuracy: current.accuracy });
-      } else {
-        setCurrentUser(null);
-      }
-
-      setTopUsers(userStats.slice(0, 10));
+      if (error) throw error;
+      const userStats: LeaderboardUser[] = (data || []).map(entry => ({
+        id: entry.id,
+        full_name: getDisplayName(entry.full_name),
+        avatar_url: entry.avatar_url || undefined,
+        total_questions: Number(entry.total_questions),
+        accuracy: entry.accuracy == null ? null : Math.round(Number(entry.accuracy)),
+        total_points: entry.total_points,
+        streak: entry.current_streak,
+        rank: Number(entry.leaderboard_rank),
+        is_private: entry.is_private,
+        rank_change: 0,
+        questions_today: 0,
+      }));
+      setCurrentUser(userStats.find(u => u.id === user?.id) || null);
+      setTopUsers(userStats.filter(u => !u.is_private).slice(0, 10));
 
     } catch (error) {
       logger.error('Error fetching leaderboard:', error);
@@ -295,7 +146,7 @@ const Leaderboard: React.FC<LeaderboardProps> = ({ compact = false }) => {
             <div>
               <CardTitle className="text-lg font-bold">Leaderboard</CardTitle>
               <p className="text-xs text-slate-500">
-                {compact ? 'Top ranks + your position' : 'Compete with top performers'}
+                {timeFilter === 'week' ? 'Practice only · Last 7 days' : timeFilter === 'today' ? 'Practice only · Today (IST)' : 'Practice only · All time'}
               </p>
             </div>
           </div>
@@ -362,7 +213,7 @@ const Leaderboard: React.FC<LeaderboardProps> = ({ compact = false }) => {
 
         
         {/* Current User Card - hide in compact mobile mode */}
-        {!compact && topUsers.length > 0 && currentUser && currentUser.rank > 10 && (
+        {!compact && currentUser && (currentUser.is_private || currentUser.rank > 10) && (
           <div className="mb-4 p-3 bg-linear-to-r from-blue-50 to-indigo-50 rounded-lg border-2 border-blue-300">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
@@ -387,7 +238,7 @@ const Leaderboard: React.FC<LeaderboardProps> = ({ compact = false }) => {
         )}
 
         {/* Top Users */}
-        {compact && topUsers.length > 0 && currentUser && currentUser.rank > 3 && (
+        {compact && currentUser && (currentUser.is_private || currentUser.rank > 3) && (
           <div className="mb-3 p-3 bg-linear-to-r from-blue-50 to-indigo-50 rounded-lg border-2 border-blue-300">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
@@ -397,7 +248,7 @@ const Leaderboard: React.FC<LeaderboardProps> = ({ compact = false }) => {
                 <div className="min-w-0">
                   <p className="font-bold text-sm text-slate-900 truncate">You</p>
                   <p className="text-xs text-slate-600 truncate">
-                    {currentUser.total_points} pts • {currentUser.total_questions} questions • {Math.round(currentUser.accuracy)}%
+                    {currentUser.total_points} pts • {currentUser.total_questions} questions • {currentUser.accuracy == null ? '—' : `${currentUser.accuracy}%`}
                   </p>
                 </div>
               </div>
@@ -464,12 +315,12 @@ const Leaderboard: React.FC<LeaderboardProps> = ({ compact = false }) => {
                             Number(leaderUser.accuracy) >= 80 ? 'text-green-600' :
                             Number(leaderUser.accuracy) >= 60 ? 'text-yellow-600' : 'text-red-600'
                           }`}>
-                            {Math.round(Number(leaderUser.accuracy)) || 0}%
+                            {leaderUser.accuracy == null ? '—' : `${leaderUser.accuracy}%`}
                           </span>
                         </div>
 
                         <Progress 
-                          value={leaderUser.accuracy} 
+                          value={leaderUser.accuracy ?? 0} 
                           className="h-1.5 mt-2"
                         />
                       </div>

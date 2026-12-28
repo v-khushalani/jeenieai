@@ -196,7 +196,9 @@ const EnhancedDashboard = () => {
 
   if (isLoading) return <LoadingScreen pageName="Dashboard" />;
 
-  const accuracyColors = getAccuracyColor(stats?.todayAccuracy ?? 0);
+  const accuracyColors = stats?.weeklyAccuracy == null
+    ? { bg: "bg-muted/50", border: "border-muted-foreground/30", iconBg: "bg-muted-foreground", text: "text-foreground" }
+    : getAccuracyColor(stats.weeklyAccuracy);
   const goalColors = getGoalColor(stats?.todayProgress ?? 0, stats?.todayGoal ?? 30);
   const streakColors = getStreakColor(stats?.streak ?? 0);
 
@@ -426,10 +428,10 @@ const EnhancedDashboard = () => {
                               <div className={`p-1.5 ${accuracyColors.iconBg} rounded-lg shrink-0`}>
                                 <Target className="h-3 w-3 text-white" />
                               </div>
-                              <p className="text-[11px] font-medium text-muted-foreground">Today's Accuracy</p>
+                              <p className="text-[11px] font-medium text-muted-foreground">Weekly Accuracy</p>
                             </div>
-                            <h3 className={`text-xl font-bold ${accuracyColors.text}`}>{stats?.todayAccuracy ?? 0}%</h3>
-                            <p className="text-[10px] text-muted-foreground mt-1">Overall: {stats?.accuracy ?? 0}%</p>
+                            <h3 className={`text-xl font-bold ${accuracyColors.text}`}>{stats?.weeklyAccuracy == null ? '—' : `${stats.weeklyAccuracy}%`}</h3>
+                            <p className="text-[10px] text-muted-foreground mt-1">Last 7 days · {stats?.questionsWeek ?? 0} solved · Today: {stats?.todayAccuracy == null ? '—' : `${stats.todayAccuracy}%`}</p>
                           </CardContent>
                         </Card>
                       </div>
@@ -560,7 +562,7 @@ const EnhancedDashboard = () => {
                   </CardContent>
                 </Card>
 
-                {/* 2nd Card: Today's Accuracy */}
+                {/* 2nd Card: Weekly Accuracy */}
                 <Card className={`rounded-lg sm:rounded-xl shadow-xs hover:shadow-md transition-all border-l-4 ${accuracyColors.border} ${accuracyColors.bg} backdrop-blur-xs`}> 
                   <CardContent className="p-3 sm:p-4">
                     <div className="flex items-start justify-between mb-2">
@@ -568,11 +570,11 @@ const EnhancedDashboard = () => {
                         <div className={`p-1.5 sm:p-2 ${accuracyColors.iconBg} rounded-lg shrink-0`}>
                           <Target className="h-3 w-3 sm:h-4 sm:w-4 text-white" />
                         </div>
-                        <p className="text-xs font-medium text-muted-foreground">Today's Accuracy</p>
+                        <p className="text-xs font-medium text-muted-foreground">Weekly Accuracy</p>
                       </div>
                     </div>
-                    <h3 className={`text-2xl sm:text-3xl font-bold ${accuracyColors.text}`}>{stats?.todayAccuracy ?? 0}%</h3>
-                    <p className="text-xs text-muted-foreground mt-1">{stats?.questionsToday ?? 0} solved today · Overall: {stats?.accuracy ?? 0}%</p>
+                    <h3 className={`text-2xl sm:text-3xl font-bold ${accuracyColors.text}`}>{stats?.weeklyAccuracy == null ? '—' : `${stats.weeklyAccuracy}%`}</h3>
+                    <p className="text-xs text-muted-foreground mt-1">Last 7 days · {stats?.questionsWeek ?? 0} solved · Today: {stats?.todayAccuracy == null ? '—' : `${stats.todayAccuracy}%`}</p>
                   </CardContent>
                 </Card>
 
