@@ -3983,6 +3983,24 @@ export type Database = {
           xp: number
         }[]
       }
+      get_my_practice_summary: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      get_practice_leaderboard: {
+        Args: { limit_count?: number; p_period?: string }
+        Returns: {
+          accuracy: number
+          avatar_url: string
+          current_streak: number
+          full_name: string
+          id: string
+          is_private: boolean
+          leaderboard_rank: number
+          total_points: number
+          total_questions: number
+        }[]
+      }
       get_questions_for_remap: {
         Args: { batch_size?: number }
         Returns: {
