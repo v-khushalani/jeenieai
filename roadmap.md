@@ -20,5 +20,5 @@
 # Practice statistics update
 - [x] Aggregate practice-only leaderboard counts and period-specific accuracy on the server; preserve private owner ranking.
 - [x] Show rolling seven-day accuracy and secondary daily accuracy on desktop/mobile dashboard.
-- [ ] Run regression, database, and isolated browser checks and commit.
+- [x] Run regression, database, and isolated desktop/mobile browser checks; independent review found no critical/high defects.
 - [ ] Live signed-in dashboard/leaderboard verification (blocked: user-managed authentication cannot mint a session).
