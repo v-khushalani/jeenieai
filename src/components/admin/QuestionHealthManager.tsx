@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Loader2, RefreshCw, Save, Sparkle, Trash2 } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Loader2, RefreshCw, Save, Trash2 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -44,7 +44,6 @@ const QuestionHealthManager: React.FC = () => {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draft, setDraft] = useState<DamagedQuestion | null>(null);
   const [saving, setSaving] = useState(false);
-  const [aiBusy, setAiBusy] = useState(false);
 
   const loadCounts = useCallback(async () => {
     const [d, n] = await Promise.all([
@@ -150,21 +149,6 @@ const QuestionHealthManager: React.FC = () => {
     await Promise.all([load(), loadCounts()]);
   };
 
-  const runAiBatch = async () => {
-    setAiBusy(true);
-    try {
-      const { data: json, error } = await supabase.functions.invoke('repair-question-latex', {
-        body: { limit: 40 },
-      });
-      if (error || !json || json.error) throw new Error(error?.message || json?.error || 'AI repair failed');
-      toast({ title: 'AI repair run complete', description: `${json.repaired ?? 0} questions rewritten.` });
-      await Promise.all([load(), loadCounts()]);
-    } catch (e: any) {
-      toast({ title: 'AI repair failed', description: e?.message ?? 'Try again', variant: 'destructive' });
-    } finally {
-      setAiBusy(false);
-    }
-  };
 
   return (
     <div className="space-y-4">
@@ -197,10 +181,7 @@ const QuestionHealthManager: React.FC = () => {
         <Button variant="outline" size="sm" onClick={() => { void load(); void loadCounts(); }}>
           <RefreshCw className="w-4 h-4 mr-2" /> Refresh
         </Button>
-        <Button size="sm" onClick={runAiBatch} disabled={aiBusy} className="ml-auto">
-          {aiBusy ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Sparkle className="w-4 h-4 mr-2" />}
-          AI repair next 40
-        </Button>
+        <span className="ml-auto text-xs text-muted-foreground">Automatic repair paused. Review each change before saving.</span>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-[280px_1fr_1fr] gap-4">
