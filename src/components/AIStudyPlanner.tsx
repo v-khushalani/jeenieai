@@ -14,7 +14,7 @@ import CoachHorizons from '@/components/planner/CoachHorizons';
 import MissionCoach from '@/components/planner/MissionCoach';
 import type { MissionAttempt, MissionTest, MissionInput } from '@/lib/missionEngine';
 import { plannerToday, readPreferences, readEvidence, type PlannerPreferences } from '@/lib/plannerState';
-import { getRepairedIds } from '@/lib/mistakeRepair';
+import { restoreTasks } from '@/lib/learningMemory';
 import { motion, AnimatePresence } from 'framer-motion';
 
 import {
@@ -187,10 +187,10 @@ export async function loadPlannerData(
       .then(({ data, error }) => { if (error) throw error; return (data as any[]) || []; }),
     fetchAllPaginated<any>(() =>
       supabase
-        .from('question_attempts')
-        .select('question_id, is_correct, attempted_at, time_spent, test_session_id, question:questions!inner(chapter_id)')
+        .from('learning_events')
+        .select('question_id, is_correct, attempted_at:created_at, task, time_spent, test_session_id, question:questions!inner(chapter_id)')
         .eq('user_id', userId)
-        .in('question.chapter_id', chapterIds),
+        .in('question.chapter_id', chapterIds).order('id'),
     ),
     supabase
       .from('test_sessions')
@@ -203,6 +203,7 @@ export async function loadPlannerData(
       .then(({ data, error }) => { if (error) throw error; return (data as any[]) || []; }),
   ]);
 
+  restoreTasks(userId, attemptRows);
   const missionAttempts: MissionAttempt[] = attemptRows
     .filter((a) => a.question?.chapter_id && a.attempted_at)
     .map((a) => ({
@@ -249,10 +250,12 @@ export async function loadPlannerData(
     }
     if (attempt.is_correct) {
       metric.correct += 1;
+      wrongByChapter.get(chapterId)?.delete(attempt.question_id);
       if (!correctedByChapter.has(chapterId)) correctedByChapter.set(chapterId, new Set());
       if (attempt.question_id) correctedByChapter.get(chapterId)?.add(attempt.question_id);
     } else {
       metric.wrong += 1;
+      correctedByChapter.get(chapterId)?.delete(attempt.question_id);
       if (!wrongByChapter.has(chapterId)) wrongByChapter.set(chapterId, new Set());
       if (attempt.question_id) wrongByChapter.get(chapterId)?.add(attempt.question_id);
     }
@@ -271,8 +274,8 @@ export async function loadPlannerData(
       const roadmapMetric = roadmapMetricById.get(metric.id);
       const wrongSet = wrongByChapter.get(metric.id) || new Set<string>();
       const correctedSet = correctedByChapter.get(metric.id) || new Set<string>();
-      const repaired = getRepairedIds(userId);
-      const pendingMistakes = [...wrongSet].filter((questionId) => !correctedSet.has(questionId) && !repaired.has(questionId)).length;
+
+      const pendingMistakes = [...wrongSet].filter((questionId) => !correctedSet.has(questionId)).length;
       const accuracy = roadmapMetric?.accuracy ?? (metric.attempts > 0 ? Math.round((metric.correct / metric.attempts) * 100) : 0);
       let status: ChapterStatus = 'pending';
       if (roadmapMetric?.status === 'done' || (metric.attempts >= 20 && accuracy >= 80 && pendingMistakes === 0)) status = 'done';

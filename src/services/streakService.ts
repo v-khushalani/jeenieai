@@ -13,7 +13,7 @@ export class StreakService {
       sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
 
       const { data: attempts, error } = await supabase
-        .from('question_attempts')
+        .from('learning_events')
         .select('is_correct, created_at')
         .eq('user_id', userId)
         .gte('created_at', sevenDaysAgo.toISOString())
@@ -84,7 +84,7 @@ export class StreakService {
       sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
 
       const { data: attempts } = await supabase
-        .from('question_attempts')
+        .from('learning_events')
         .select('is_correct, created_at')
         .eq('user_id', userId)
         .neq('mode', 'test')
@@ -218,7 +218,7 @@ export class StreakService {
 
     const today = new Date().toISOString().split('T')[0];
     const { count } = await supabase
-      .from('question_attempts')
+      .from('learning_events')
       .select('*', { count: 'exact', head: true })
       .eq('user_id', userId)
       .neq('mode', 'test')

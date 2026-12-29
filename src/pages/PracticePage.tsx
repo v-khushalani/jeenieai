@@ -6,7 +6,7 @@ import { savePracticeAttempt } from '@/lib/practiceAttempts';
 import { fetchAllPaginated } from '@/utils/supabasePagination';
 import { recordPlannerAnswer } from '@/lib/plannerState';
 import { invalidatePlannerCache } from '@/lib/plannerCache';
-import { getRepairedIds, recordRepairAttempt } from '@/lib/mistakeRepair';
+import { restoreLadder } from '@/lib/learningMemory';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 
@@ -142,6 +142,7 @@ const PracticePage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [scopeExpanded, setScopeExpanded] = useState(false);
+  const pendingEvent = useRef<{ selection: string; id: ReturnType<typeof crypto.randomUUID> } | null>(null);
   const [isValidating, setIsValidating] = useState(false);
   const [stats, setStats] = useState({ correct: 0, wrong: 0, total: 0 });
 
@@ -300,6 +301,9 @@ const PracticePage: React.FC = () => {
           trackRef.current = t; setTrack(t);
           levelRef.current = loadLadder(user.id, t, ladderScope).tier;
         }
+        const restored = await restoreLadder(user.id, t, ladderScope);
+        setLadder(restored);
+        levelRef.current = restored.tier;
         examFilter = getExamFilter(profileExam, profile?.grade || 12) || mapBatchToExamField(profileExam, profile?.grade || 12);
 
       }
@@ -318,9 +322,9 @@ const PracticePage: React.FC = () => {
         else if (subject) q = q.ilike('subject', subject);
         if (!topicId && topicFilterName) q = q.ilike('topic', `%${topicFilterName}%`);
         if (user?.id) {
-          const wrong = await fetchAllPaginated(() => supabase.from('question_attempts')
-            .select('question_id, is_correct, attempted_at, created_at').eq('user_id', user.id).order('id'));
-          const ids = unresolvedMistakes(wrong, getRepairedIds(user.id));
+          const wrong = await fetchAllPaginated(() => supabase.from('learning_events')
+            .select('question_id, is_correct, created_at').eq('user_id', user.id).order('id'));
+          const ids = unresolvedMistakes(wrong, new Set());
           if (!ids.length) { setQuestions([]); setLoading(false); return; }
           q = q.in('id', ids.slice(0, 500));
         }
@@ -366,10 +370,10 @@ const PracticePage: React.FC = () => {
       let repair: Question[] = [];
       try {
         const atts = await fetchAllPaginated(() => supabase
-          .from('question_attempts')
-          .select('question_id, is_correct, attempted_at, created_at')
+          .from('learning_events')
+          .select('question_id, is_correct, created_at')
           .eq('user_id', user.id).order('id'));
-        const wrongIds = unresolvedMistakes(atts, getRepairedIds(user.id), Date.now() - 864e5).slice(0, 60);
+        const wrongIds = unresolvedMistakes(atts, new Set(), Date.now() - 864e5).slice(0, 60);
         if (wrongIds.length) {
           let rq = supabase
             .from('questions')
@@ -398,7 +402,7 @@ const PracticePage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [subject, chapterId, topicId, user, chapter, topicFilterName, isRevisit, isMissionBlock, missionTarget]);
+  }, [subject, chapterId, topicId, user, chapter, topicFilterName, isRevisit, isMissionBlock, missionTarget, ladderScope]);
 
   // NOTE: currentDifficulty intentionally NOT in deps — order is recomputed in
   // orderPoolByLevel on next fetch instead of refetching mid-session, which would
@@ -496,6 +500,7 @@ const PracticePage: React.FC = () => {
         explanation?: string;
       } | null;
 
+      if (!result || typeof result.is_correct !== "boolean" || "error" in result) throw Error("Unverified response");
       if (result) {
         const explanation = result.explanation || 'No explanation available.';
         const correctDisplay = result.numerical_answer != null
@@ -511,13 +516,17 @@ const PracticePage: React.FC = () => {
           explanation,
         };
 
-        const synced = await savePracticeAttempt({
+        const { next: nextLadder, changed } = stepLadder(ladder, tierOf(track, currentQuestion), result.is_correct);
+        const selection = JSON.stringify([user.id, currentQuestion.id, displaySelected]);
+        if (pendingEvent.current?.selection !== selection) pendingEvent.current = { selection, id: crypto.randomUUID() };
+        await savePracticeAttempt({
+          numeric: numericalValue, ladder: nextLadder, track, scope: ladderScope, task: plannerTaskId,
           userId: user.id, questionId: currentQuestion.id,
           selectedOption: displaySelected, selectedOptions: selectedLetters,
           correct: result.is_correct,
           seconds: Math.max(1, Math.round((Date.now() - questionStartTime.current) / 1000)),
-        });
-        if (!synced) toast.info('Test history preserved. This repair is saved on this device only.');
+        }, pendingEvent.current.id);
+        pendingEvent.current = null;
 
         setAnsweredQuestions(prev => new Map(prev).set(currentIndex, record));
 
@@ -527,7 +536,6 @@ const PracticePage: React.FC = () => {
           total: prev.total + 1,
         }));
 
-        const { next: nextLadder, changed } = stepLadder(ladder, tierOf(track, currentQuestion), result.is_correct);
         setLadder(nextLadder);
         saveLadder(user.id, track, ladderScope, nextLadder);
         if (changed) {
@@ -537,7 +545,7 @@ const PracticePage: React.FC = () => {
           setQuestions(prev => [...prev.slice(0, idx + 1), ...orderPoolByLevel(prev.slice(idx + 1), track, nextLadder.tier)]);
         }
 
-        recordRepairAttempt(user.id, currentQuestion.id, result.is_correct);
+
         recordPlannerAnswer(user.id, plannerTaskId, currentQuestion.id);
         invalidatePlannerCache(user.id);
 

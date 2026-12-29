@@ -77,7 +77,7 @@ const WrappedPage = () => {
         const sinceIso = since.toISOString();
 
         const [attemptsRes, profileRes, testsRes, pointsRes, lbRes] = await Promise.all([
-          supabase.from('question_attempts')
+          supabase.from('learning_events')
             .select('is_correct, time_spent, question_id, created_at')
             .eq('user_id', user.id).gte('created_at', sinceIso).limit(10000),
           supabase.from('profiles').select('longest_streak, total_points, full_name').eq('id', user.id).maybeSingle(),

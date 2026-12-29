@@ -1,3 +1,4 @@
+import { snapshot, examScore } from '@/lib/examScore';
 import { evaluateTest, validationClient } from '@/lib/testEvaluation';
 import React, { useState, useEffect } from "react";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
@@ -349,7 +350,9 @@ const TestAttemptPage = () => {
       const totalAnswered = answered.length;
       const totalTimeSpent = answered.reduce((total, r) => total + r.timeSpent, 0);
 
-      const percentage = totalAnswered > 0 ? (correctAnswers / totalAnswered) * 100 : 0;
+      const paper = snapshot(results, testSession.examPattern, testSession.plannerTaskId);
+      const summary = examScore(paper.rows, paper.exam);
+      const percentage = summary.accuracy;
       let syncPending = false;
       let persistedSessionId: string | null = null;
       // Build the retry payload before either cloud write can fail.
@@ -367,8 +370,8 @@ const TestAttemptPage = () => {
             id: `local-${Date.now()}`,
             title: testSession.title || 'Mock Test',
             status: 'completed',
-            score: Math.round(percentage),
-            accuracy: Math.round(percentage),
+            score: summary.score,
+            accuracy: summary.accuracy,
             correct_answers: correctAnswers,
             total_questions: testSession.questions.length,
             time_taken: totalTimeSpent,
@@ -378,11 +381,11 @@ const TestAttemptPage = () => {
             created_at: new Date().toISOString(),
           };
 
-          const existingRaw = safeLocalStorage.getItem(LOCAL_TEST_HISTORY_KEY);
+          const existingRaw = safeLocalStorage.getItem(LOCAL_TEST_HISTORY_KEY + user.id);
           const existing = existingRaw ? JSON.parse(existingRaw) : [];
           const list = Array.isArray(existing) ? existing : [];
           const merged = [historyEntry, ...list].slice(0, 30);
-          safeLocalStorage.setItem(LOCAL_TEST_HISTORY_KEY, JSON.stringify(merged));
+          safeLocalStorage.setItem(LOCAL_TEST_HISTORY_KEY + user.id, JSON.stringify(merged));
         } catch (historyError) {
           logger.error('Failed to persist local test history:', historyError);
         }
@@ -399,7 +402,7 @@ const TestAttemptPage = () => {
           totalTimeSpent,
           totalAnswered,
           testSession.groupTestId || undefined,
-          currentSessionId || undefined
+          currentSessionId || undefined, paper
         );
 
         if (sessionResult.error || !sessionResult.data?.id) {
@@ -435,7 +438,7 @@ const TestAttemptPage = () => {
           attemptedQuestions: totalAnswered,
           groupTestId: testSession.groupTestId || undefined,
           sessionId: persistedSessionId || testSession.sessionId || null,
-          attempts,
+          attempts, paper,
         });
         if (!queued) throw dbError;
         appendLocalHistory();
@@ -446,6 +449,7 @@ const TestAttemptPage = () => {
       const savedResults = safeLocalStorage.setItem(
         "testResults",
         JSON.stringify({
+          scoreSummary: summary,
           testTitle: testSession.title,
           totalQuestions: testSession.questions.length,
           answeredQuestions: totalAnswered,

@@ -1,3 +1,4 @@
+import { fetchAllPaginated } from '@/utils/supabasePagination';
 /**
  * JEEnie Mentor Roadmap Engine
  * Deterministic chapter-by-chapter mastery roadmap.
@@ -162,12 +163,13 @@ export async function buildSubjectRoadmap(
   const chapterIds = chapters.map((c) => c.id);
 
   // 2. Attempts joined with question.chapter_id (server-side filter)
-  const { data: attemptRows, error: attErr } = await supabase
-    .from('question_attempts')
-    .select('question_id, is_correct, attempted_at, question:questions!inner(chapter_id)')
+  const attemptRows = await fetchAllPaginated(() => supabase
+    .from('learning_events')
+    .select('question_id, is_correct, question:questions!inner(chapter_id)')
     .eq('user_id', userId)
-    .in('question.chapter_id', chapterIds);
-  if (attErr) logger.error('roadmap: attempts load', attErr);
+    .in('question.chapter_id', chapterIds)
+    .not('is_correct', 'is', null)
+    .order('id'));
 
   const agg = new Map<string, AttemptAgg>();
   for (const c of chapters) agg.set(c.id, { attempts: 0, correct: 0, wrongIds: new Set(), correctedIds: new Set() });
@@ -181,6 +183,7 @@ export async function buildSubjectRoadmap(
       a.correct += 1;
       if (r.question_id) a.correctedIds.add(r.question_id);
     } else if (r.question_id) {
+      a.correctedIds.delete(r.question_id);
       a.wrongIds.add(r.question_id);
     }
   }

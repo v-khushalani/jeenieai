@@ -68,7 +68,7 @@ export const useUserStats = () => {
           .eq("id", user.id)
           .single(),
         supabase
-          .from("question_attempts")
+          .from("learning_events")
           .select("is_correct, created_at, question_id, mode")
           .eq("user_id", user.id)
           .or("mode.is.null,mode.neq.test")

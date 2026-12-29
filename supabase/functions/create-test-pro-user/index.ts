@@ -1,31 +1,22 @@
+import { authorizeMaintenance } from "../_shared/adminGuard.ts";
 // Admin-only helper to create / refresh a Pro test user for QA.
-// Caller must be an authenticated admin or super_admin.
+// Requires explicit QA opt-in and super_admin.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
-
+  const denied = await authorizeMaintenance(req, corsHeaders, true);
+  if (denied) return denied;
   try {
+
+
     const url = Deno.env.get("SUPABASE_URL")!;
     const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-    const anonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
-
-    // QA helper: idempotent and intentionally callable without a user JWT.
-    // Creates / refreshes a single Pro test account for end-to-end QA.
-    // Hardened by a fixed setup token; rotate or delete the function once QA is complete.
-    const SETUP_TOKEN = "qa-pro-setup-2026-jeenie";
-    const setupHeader = req.headers.get("x-setup-token") || "";
-    if (setupHeader !== SETUP_TOKEN) {
-      return new Response(JSON.stringify({ error: "forbidden" }), {
-        status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-
     const admin = createClient(url, serviceKey);
     const body = await req.json().catch(() => ({}));
-    const email = String(body.email || `pro-test-${Date.now()}@jeenieapp.test`).toLowerCase();
-    const password = String(body.password || `Pro!${crypto.randomUUID().slice(0, 10)}`);
+    const email = `pro-test-${crypto.randomUUID()}@jeenieapp.test`;
+    const password = crypto.randomUUID();
     const targetExam = String(body.target_exam || "JEE_MAINS");
 
     // Create user (idempotent: if exists, fetch and reuse)
@@ -85,7 +76,7 @@ Deno.serve(async (req) => {
     return new Response(
       JSON.stringify({
         ok: true,
-        credentials: { email, password },
+        email,
         user_id: userId,
         batches_subscribed: batches?.length || 0,
         expires_at: expiresAt,

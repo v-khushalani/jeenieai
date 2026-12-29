@@ -1,3 +1,5 @@
+import { useRef as useSubmissionRef } from 'react';
+import { savePracticeAttempt } from '@/lib/practiceAttempts';
 /**
  * ClassRecapTest — 10-question recap of a logged class.
  * Minimal, one-question-at-a-time UI. Ends with "kya stuck, kya slipped" summary.
@@ -87,18 +89,26 @@ export default function ClassRecapTest() {
     ['A', current.option_a], ['B', current.option_b], ['C', current.option_c], ['D', current.option_d],
   ] as const).filter(([, v]) => !!v) : [], [current]);
 
+  const event = useSubmissionRef(crypto.randomUUID());
+  const saving = useSubmissionRef(false);
   const submit = async () => {
     if (!current || !picked) return;
     const correct = picked.toUpperCase() === (current.correct_option ?? '').toUpperCase();
+    if (!user?.id || revealed || saving.current) return;
+    saving.current = true;
+    try {
+      await savePracticeAttempt({userId:user.id,questionId:current.id,selectedOption:picked,
+        selectedOptions:[picked],correct,seconds:0,mode:'class_recap'}, event.current);
+      event.current = crypto.randomUUID();
+    } catch {
+      toast.error('Answer not saved. Please retry.');
+      return;
+    } finally { saving.current = false; }
     setRevealed(true);
     setAnswers((prev) => [...prev, { q: current, picked, correct }]);
     if (user?.id) {
       const points = correct ? 5 : 0;
       void (async () => {
-        await supabase.from('question_attempts').insert({
-          user_id: user.id, question_id: current.id, is_correct: correct,
-          selected_option: picked, time_spent: 0, mode: 'class_recap',
-        } as any);
         // Count recap questions towards daily goal / streak / points (tests are excluded, this is not a test).
         await Promise.all([
           supabase.rpc('sync_daily_progress', {

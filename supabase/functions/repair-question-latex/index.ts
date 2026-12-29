@@ -1,3 +1,4 @@
+import { authorizeMaintenance } from "../_shared/adminGuard.ts";
 // Repairs questions whose maths formatting was stripped during import.
 // Sends the damaged text to the free Gemini Flash model and asks it to
 // restore proper LaTeX (superscripts, subscripts, fractions, integrals).
@@ -7,10 +8,9 @@ import { callLovableAiGateway } from "../_shared/ai-gateway.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-setup-token",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-const SETUP_TOKEN = "qa-repair-latex-2026-jeenie";
 
 const SYSTEM = `You restore broken JEE/NEET question text.
 The text lost its superscripts, subscripts and fraction markup during a bad import, so
@@ -49,13 +49,9 @@ async function repairOne(row: any) {
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  const denied = await authorizeMaintenance(req, corsHeaders, false);
+  if (denied) return denied;
 
-  if (req.headers.get("x-setup-token") !== SETUP_TOKEN) {
-    return new Response(JSON.stringify({ error: "forbidden" }), {
-      status: 403,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
-  }
 
   const apiKey = Deno.env.get("LOVABLE_API_KEY");
   if (!apiKey) {

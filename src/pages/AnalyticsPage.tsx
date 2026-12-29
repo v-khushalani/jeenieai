@@ -1,3 +1,4 @@
+import { fetchAllPaginated } from '@/utils/supabasePagination';
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -125,7 +126,7 @@ const AnalyticsPage = () => {
       const windowStart = startOfMonth(subMonths(new Date(), 1));
       const [{ data: prof }, { data: rawAttempts }] = await Promise.all([
         supabase.from("profiles").select("grade, target_exam, daily_goal, current_streak, longest_streak, total_points").eq("id", user.id).single(),
-        supabase.from("question_attempts").select("time_spent, is_correct, created_at, question_id, mode").eq("user_id", user.id).neq("mode", "test").gte("created_at", windowStart.toISOString()),
+        fetchAllPaginated(() => supabase.from("learning_events").select("time_spent, is_correct, created_at, question_id, mode").eq("user_id", user.id).neq("mode", "test").gte("created_at", windowStart.toISOString()).order("id")).then(data => ({ data })),
       ]);
       setProfile(prof);
 

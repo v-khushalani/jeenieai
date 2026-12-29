@@ -98,13 +98,13 @@ const Profile = () => {
       // Source of truth = question_attempts table (exclude test attempts so
       // tests don't drag down practice accuracy / streak metrics).
       const { count: attemptsCount } = await supabase
-        .from('question_attempts')
+        .from('learning_events')
         .select('*', { count: 'exact', head: true })
         .eq('user_id', user.id)
         .neq('mode', 'test');
 
       const { count: correctCount } = await supabase
-        .from('question_attempts')
+        .from('learning_events')
         .select('*', { count: 'exact', head: true })
         .eq('user_id', user.id)
         .neq('mode', 'test')

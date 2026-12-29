@@ -9,7 +9,6 @@ import { Card } from '@/components/ui/card';
 import { useToast } from '@/hooks/use-toast';
 import { QuestionLivePreview } from '@/components/admin/QuestionLivePreview';
 
-const REPAIR_TOKEN = 'qa-repair-latex-2026-jeenie';
 
 interface DamagedQuestion {
   id: string;
@@ -154,18 +153,10 @@ const QuestionHealthManager: React.FC = () => {
   const runAiBatch = async () => {
     setAiBusy(true);
     try {
-      const url = `https://${import.meta.env.VITE_SUPABASE_PROJECT_ID}.supabase.co/functions/v1/repair-question-latex`;
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-setup-token': REPAIR_TOKEN,
-          apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string,
-        },
-        body: JSON.stringify({ limit: 40 }),
+      const { data: json, error } = await supabase.functions.invoke('repair-question-latex', {
+        body: { limit: 40 },
       });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json?.error ?? 'AI repair failed');
+      if (error || !json || json.error) throw new Error(error?.message || json?.error || 'AI repair failed');
       toast({ title: 'AI repair run complete', description: `${json.repaired ?? 0} questions rewritten.` });
       await Promise.all([load(), loadCounts()]);
     } catch (e: any) {

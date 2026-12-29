@@ -1,3 +1,4 @@
+import { type ScoreSummary } from '@/lib/examScore';
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from '@/contexts/AuthContext';
@@ -138,11 +139,11 @@ const TestPage: React.FC = () => {
 
                     <div className="flex items-center gap-4 text-xs shrink-0 w-full lg:w-auto justify-between lg:justify-start">
                       <div className="text-center">
-                        <div className="font-bold text-foreground">{session.score ?? 0}</div>
+                        <div className="font-bold text-foreground">{session.score ?? 0}%</div>
                         <div className="text-muted-foreground">Score</div>
                       </div>
                       <div className="text-center">
-                        <div className="font-bold text-foreground">{Math.round(session.accuracy ?? 0)}%</div>
+                        <div className="font-bold text-foreground">{session.accuracy ?? 0}%</div>
                         <div className="text-muted-foreground">Accuracy</div>
                       </div>
                       <div className="text-center">
@@ -177,7 +178,7 @@ const TestPage: React.FC = () => {
 
   const getLocalHistory = (): TestHistorySession[] => {
     try {
-        const raw = safeLocalStorage.getItem(LOCAL_TEST_HISTORY_KEY);
+        const raw = safeLocalStorage.getItem(LOCAL_TEST_HISTORY_KEY + user?.id);
         if (!raw) return [];
 
         const parsed = JSON.parse(raw) as TestHistorySession[];
@@ -420,7 +421,7 @@ const TestPage: React.FC = () => {
 
       const { data, error } = await supabase
         .from('test_sessions')
-        .select('id, title, status, score, accuracy, correct_answers, total_questions, time_taken, group_test_id, completed_at, started_at, created_at')
+        .select('id, title, status, score, score_summary, accuracy, correct_answers, total_questions, time_taken, group_test_id, completed_at, started_at, created_at')
         .eq('user_id', user.id)
         .gte('created_at', new Date(new Date().getFullYear(), 0, 1).toISOString())
         .order('created_at', { ascending: false });
@@ -430,7 +431,10 @@ const TestPage: React.FC = () => {
       }
 
       const localHistory = getLocalHistory();
-      const merged = [...(data || []), ...localHistory].filter(
+      const merged = [...(data || []).map(row => {
+        const summary = row.score_summary as unknown as ScoreSummary | null;
+        return { ...row, score: summary?.score ?? row.score, accuracy: summary?.accuracy ?? row.accuracy };
+      }), ...localHistory].filter(
         (session, index, arr) => arr.findIndex((s) => s.id === session.id) === index
       );
       merged.sort((a, b) => {
@@ -444,7 +448,7 @@ const TestPage: React.FC = () => {
       setHistoryLoadError('Cloud history unavailable right now. Showing local history only.');
       setTestHistory(getLocalHistory());
     }
-  }, []);
+  }, [user?.id]);
 
       useEffect(() => {
         loadHistory();
@@ -900,7 +904,7 @@ const TestPage: React.FC = () => {
         questions: selected,
         duration: testDuration,
         startTime: new Date().toISOString(),
-        examPattern: pattern.name,
+        examPattern: isFoundationGrade(userGrade) || targetExam === 'BOARDS' ? 'Foundation' : pattern.name,
         sessionId: reservedSessionId || undefined,
         plannerTaskId: mode === 'chapter' ? searchParams.get('planner_task') || undefined : undefined,
       };

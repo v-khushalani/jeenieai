@@ -1,3 +1,4 @@
+import { sessionFields, type PaperSnapshot } from '@/lib/examScore';
 import safeLocalStorage from '@/utils/safeStorage';
 /**
  * Tests API Module
@@ -55,6 +56,7 @@ export interface PendingTestSyncPayload {
   groupTestId?: string;
   sessionId?: string | null;
   attempts: PendingTestAttempt[];
+  paper?: PaperSnapshot;
   createdAt: string;
 }
 
@@ -127,7 +129,7 @@ export const testsAPI = {
           item.totalTime,
           item.attemptedQuestions,
           item.groupTestId,
-          item.sessionId || undefined,
+          item.sessionId || undefined, item.paper,
         );
 
         if (sessionResult.error || !sessionResult.data?.id) {
@@ -456,17 +458,24 @@ export const testsAPI = {
         return { data: null, error: { message: sessionError.message, code: sessionError.code } };
       }
 
-      // Calculate score
-      const score = session.total_questions > 0
-        ? Math.round((session.correct_answers / session.total_questions) * 100)
-        : 0;
+      const loaded = await testsAPI.getTestSession(sessionId);
+      if (!loaded.data || loaded.data.questions.length !== session.total_questions) throw Error('Incomplete test');
+      const { questions, answers } = loaded.data;
+      const fields = sessionFields({
+        exam: (session.score_summary as { exam?: string })?.exam || session.subject || '',
+        rows: questions.map(q => ({
+          questionId: q.id, subject: q.subject, selectedOption: answers[q.id]?.selectedOption || '',
+          isCorrect: !!answers[q.id]?.isCorrect, timeSpent: answers[q.id]?.timeSpent || 0,
+        })),
+      });
+      if (fields.attempted_questions !== (session.attempted_questions ?? 0)) throw Error('Missing test answers');
 
       // Update session
       const { data: updated, error } = await apiClient.rawClient
         .from('test_sessions')
         .update({
           status: 'completed',
-          score,
+          ...fields,
           completed_at: new Date().toISOString(),
         })
         .eq('id', sessionId)
@@ -534,7 +543,7 @@ export const testsAPI = {
     try {
       const { data: tests } = await apiClient.rawClient
         .from('test_sessions')
-        .select('score, time_taken')
+        .select('score, score_summary, time_taken')
         .eq('user_id', userId)
         .eq('status', 'completed')
         .order('completed_at', { ascending: false })
@@ -553,7 +562,7 @@ export const testsAPI = {
         };
       }
 
-      const scores = tests.map(t => t.score);
+      const scores = tests.map(t => (t.score_summary as {score?:number})?.score ?? t.score ?? 0);
       const stats = {
         totalTests: tests.length,
         averageScore: Math.round(scores.reduce((a, b) => a + b, 0) / scores.length),
@@ -617,11 +626,15 @@ export const testsAPI = {
     totalTime: number,
     attemptedQuestions?: number,
     groupTestId?: string,
-    sessionId?: string
+    sessionId?: string,
+    paper?: PaperSnapshot,
   ): Promise<ApiResponse<{ id: string }>> {
     try {
-      const score = totalQuestions > 0 ? Math.round((correctAnswers / totalQuestions) * 100) : 0;
-      const accuracyVal = attemptedQuestions && attemptedQuestions > 0 ? Math.round((correctAnswers / attemptedQuestions) * 100) : 0;
+      // Older queued submissions lack per-question subjects. Never assume a
+      // marking scheme for those records. Preserve them as legacy summaries.
+      const fields = paper ? sessionFields(paper) : {
+        score: null, accuracy: attemptedQuestions ? Math.round(correctAnswers * 100 / attemptedQuestions) : 0,
+      };
 
       if (sessionId) {
         const { data, error } = await apiClient.rawClient
@@ -633,8 +646,7 @@ export const testsAPI = {
             correct_answers: correctAnswers,
             attempted_questions: attemptedQuestions ?? correctAnswers,
             time_taken: totalTime,
-            score,
-            accuracy: accuracyVal,
+            ...fields,
             status: 'completed',
             completed_at: new Date().toISOString(),
             group_test_id: groupTestId || null,
@@ -661,8 +673,7 @@ export const testsAPI = {
           correct_answers: correctAnswers,
           attempted_questions: attemptedQuestions ?? correctAnswers,
           time_taken: totalTime,
-          score: score,
-          accuracy: accuracyVal,
+          ...fields,
           status: 'completed',
           completed_at: new Date().toISOString(),
           group_test_id: groupTestId || null,

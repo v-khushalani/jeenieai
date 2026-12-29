@@ -1,3 +1,4 @@
+import { examScore, type ScoreSummary } from '@/lib/examScore';
 import React, { useState, useEffect } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import Header from "@/components/Header";
@@ -48,6 +49,7 @@ interface Question {
 const isNumericalSel = (s?: string | null) => typeof s === 'string' && s.startsWith('NUM:');
 
 interface TestResult {
+  scoreSummary?: ScoreSummary;
   testTitle: string;
   totalQuestions: number;
   answeredQuestions: number;
@@ -57,6 +59,7 @@ interface TestResult {
   completedAt?: string;
   questions?: Question[];
   results: Array<{
+    subject?: string | null;
     questionId: string;
     selectedOption: string;
     correctOption: string;
@@ -90,6 +93,7 @@ const TestResultsPage = () => {
             ? question.correct_options.join(',')
             : (question.correct_option || ''));
       return {
+        subject: question.subject,
         questionId: question.id,
         selectedOption: answer?.selectedOption || "",
         correctOption: correctDisplay,
@@ -103,7 +107,9 @@ const TestResultsPage = () => {
     const computedAnswered = results.filter(r => r.selectedOption).length;
     const accuracyPct = computedAnswered > 0 ? (computedCorrect / computedAnswered) * 100 : 0;
 
+    const summary = (sessionData.session as { score_summary?: ScoreSummary }).score_summary;
     setTestResult({
+      scoreSummary: summary,
       testTitle: sessionData.session.title || 'Test',
       totalQuestions: sessionData.session.total_questions || questions.length,
       answeredQuestions: sessionData.session.attempted_questions || computedAnswered,
@@ -115,7 +121,7 @@ const TestResultsPage = () => {
       completedAt: sessionData.session.completed_at || sessionData.session.started_at || sessionData.session.created_at,
       questions,
       results,
-      examPattern: (sessionData.session as any).exam_pattern || undefined,
+      examPattern: summary?.exam || (sessionData.session as any).exam_pattern || undefined,
     } as any);
   };
 
@@ -210,33 +216,19 @@ const TestResultsPage = () => {
   const calculateStats = () => {
     if (!testResult) return null;
 
-    const correctAnswers = testResult.correctAnswers;
-    const incorrectAnswers = testResult.results.filter(r => !r.isCorrect && r.selectedOption).length;
-    const skippedQuestions = testResult.results.filter(r => !r.selectedOption).length;
-
-    // Marking scheme per exam pattern, resolved per question because CET
-    // awards +1 for Physics/Chemistry and +2 for Maths (and no negative marks).
     const patternName = String((testResult as any).examPattern || '');
     const marking = getSubjectMarking(patternName, null);
-    const markingFor = (subject?: string | null) => getSubjectMarking(patternName, subject);
-
-    let earnedMarks = 0;
-    let totalMarks = 0;
-    for (const r of testResult.results) {
-      const scheme = markingFor((r as any).subject);
-      totalMarks += scheme.correctMarks;
-      if (r.isCorrect) earnedMarks += scheme.correctMarks;
-      else if (r.selectedOption) earnedMarks += scheme.incorrectMarks;
-    }
-
-    const accuracy = testResult.answeredQuestions > 0
-      ? ((testResult.correctAnswers / testResult.answeredQuestions) * 100).toFixed(1) : "0";
-    const attemptRate = ((testResult.answeredQuestions / testResult.totalQuestions) * 100).toFixed(1);
+    const summary = testResult.scoreSummary || examScore(testResult.results, patternName);
+    const { correct: correctAnswers, attempted, earned: earnedMarks, maximum: totalMarks } = summary;
+    const incorrectAnswers = attempted - correctAnswers;
+    const skippedQuestions = testResult.totalQuestions - attempted;
+    const accuracy = summary.accuracy.toFixed(1);
+    const attemptRate = summary.attemptRate.toFixed(1);
     const avgTimePerQuestion = testResult.answeredQuestions > 0
       ? Math.round(testResult.timeSpent / testResult.answeredQuestions) : 0;
-    const scorePercentage = totalMarks > 0 ? ((earnedMarks / totalMarks) * 100).toFixed(1) : "0";
+    const scorePercentage = summary.score.toFixed(1);
 
-    return { accuracy, attemptRate, avgTimePerQuestion, earnedMarks, totalMarks, scorePercentage, correctAnswers, incorrectAnswers, skippedQuestions, marking };
+    return { positive: summary.positive, penalty: summary.penalty, accuracy, attemptRate, avgTimePerQuestion, earnedMarks, totalMarks, scorePercentage, correctAnswers, incorrectAnswers, skippedQuestions, marking };
   };
 
   const getTestDate = () => {
@@ -321,12 +313,12 @@ const TestResultsPage = () => {
               <CardContent className="p-4 sm:p-6">
                 <div className="flex items-center justify-between mb-3 sm:mb-4">
                   <Trophy className="w-8 h-8 sm:w-10 sm:h-10 md:w-12 md:h-12 opacity-90" />
-                  <div className="text-right"><div className="text-xs sm:text-sm opacity-75">Marking: +{stats?.marking?.correctMarks ?? 4}{stats?.marking?.incorrectMarks ? ` | ${stats.marking.incorrectMarks}` : ''}</div></div>
+                  <div className="text-right"><div className="text-xs sm:text-sm opacity-75">Marking: {/CET/i.test(testResult.scoreSummary?.exam || (testResult as any).examPattern || '') ? '+1 / +2 by subject' : '+' + stats?.marking?.correctMarks}{stats?.marking?.incorrectMarks ? ` | ${stats.marking.incorrectMarks}` : ''}</div></div>
                 </div>
                 <div className="text-center mb-3 sm:mb-4">
                   <div className="text-2xl sm:text-3xl md:text-4xl font-bold mb-1 sm:mb-2">{stats?.earnedMarks} / {stats?.totalMarks}</div>
                   <div className="text-base sm:text-lg opacity-90">Score: {stats?.scorePercentage}%</div>
-                  <div className="text-xs sm:text-sm opacity-75 mt-1">Accuracy: {testResult.percentage}%</div>
+                  <div className="text-xs sm:text-sm opacity-75 mt-1">Accuracy: {stats?.accuracy}%</div>
                 </div>
                 <div className="text-center">
                   <div className="inline-block px-3 py-1.5 sm:px-4 sm:py-2 rounded-full text-xs sm:text-sm font-medium bg-white/20">{performance.label}</div>
@@ -339,7 +331,7 @@ const TestResultsPage = () => {
                 <CheckCircle className="w-6 h-6 sm:w-8 sm:h-8 md:w-10 md:h-10 mx-auto mb-2 sm:mb-3 text-green-600" />
                 <div className="text-xl sm:text-2xl font-bold mb-0.5 sm:mb-1 text-green-700">{stats?.correctAnswers}</div>
                 <div className="text-xs sm:text-sm text-muted-foreground mb-0.5 sm:mb-1">Correct</div>
-                <div className="text-xs text-green-700 font-medium">+{(stats?.correctAnswers || 0) * (stats?.marking?.correctMarks ?? 4)} marks</div>
+                <div className="text-xs text-green-700 font-medium">+{stats?.positive} marks</div>
               </CardContent>
             </Card>
 
@@ -348,7 +340,7 @@ const TestResultsPage = () => {
                 <XCircle className="w-6 h-6 sm:w-8 sm:h-8 md:w-10 md:h-10 mx-auto mb-2 sm:mb-3 text-red-600" />
                 <div className="text-xl sm:text-2xl font-bold mb-0.5 sm:mb-1 text-red-700">{stats?.incorrectAnswers}</div>
                 <div className="text-xs sm:text-sm text-muted-foreground mb-0.5 sm:mb-1">Incorrect</div>
-                <div className="text-xs text-red-700 font-medium">{(stats?.incorrectAnswers || 0) * (stats?.marking?.incorrectMarks ?? -1)} marks</div>
+                <div className="text-xs text-red-700 font-medium">{stats?.penalty} marks</div>
               </CardContent>
             </Card>
 

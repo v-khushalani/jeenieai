@@ -1,16 +1,14 @@
-// Admin-only QA helper: seeds all test users with uniform simple creds.
-// Hardened by a fixed setup token. Idempotent: re-running refreshes passwords and entitlements.
+import { authorizeMaintenance } from "../_shared/adminGuard.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 
-const SETUP_TOKEN = "qa-seed-users-2026-jeenie";
 
 type Role = "student" | "admin" | "educator" | "super_admin";
 
 interface Spec {
   key: string;
   email: string;
-  password: string;
+
   fullName: string;
   role: Role;
   premium?: boolean;
@@ -18,25 +16,21 @@ interface Spec {
 }
 
 // Uniform pattern: <role>@jeenie.website / Test@1234 — easiest to remember.
-const PASSWORD = "Test@1234";
 const SPECS: Spec[] = [
-  { key: "user",     email: "user@jeenie.website",     password: PASSWORD, fullName: "Free User",    role: "student" },
-  { key: "pro",      email: "pro@jeenie.website",      password: PASSWORD, fullName: "Pro User",     role: "student", premium: true, tier: "pro" },
-  { key: "proplus",  email: "proplus@jeenie.website",  password: PASSWORD, fullName: "Pro+ User",    role: "student", premium: true, tier: "pro_plus" },
-  { key: "admin",    email: "admin@jeenie.website",    password: PASSWORD, fullName: "Admin User",   role: "admin" },
-  { key: "super",    email: "super@jeenie.website",    password: PASSWORD, fullName: "Super Admin",  role: "super_admin" },
-  { key: "educator", email: "educator@jeenie.website", password: PASSWORD, fullName: "Educator",     role: "educator" },
+  { key: "user",     email: "user@jeenie.website",     fullName: "Free User",    role: "student" },
+  { key: "pro",      email: "pro@jeenie.website",      fullName: "Pro User",     role: "student", premium: true, tier: "pro" },
+  { key: "proplus",  email: "proplus@jeenie.website",  fullName: "Pro+ User",    role: "student", premium: true, tier: "pro_plus" },
+  { key: "admin",    email: "admin@jeenie.website",    fullName: "Admin User",   role: "admin" },
+  { key: "super",    email: "super@jeenie.website",    fullName: "Super Admin",  role: "super_admin" },
+  { key: "educator", email: "educator@jeenie.website", fullName: "Educator",     role: "educator" },
 ];
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
-
+  const denied = await authorizeMaintenance(req, corsHeaders, true);
+  if (denied) return denied;
   try {
-    if (req.headers.get("x-setup-token") !== SETUP_TOKEN) {
-      return new Response(JSON.stringify({ error: "forbidden" }), {
-        status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
+
 
     const url = Deno.env.get("SUPABASE_URL")!;
     const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -47,15 +41,7 @@ Deno.serve(async (req) => {
 
     const { data: list } = await admin.auth.admin.listUsers({ page: 1, perPage: 500 });
 
-    // Remove legacy @jeenie.test accounts entirely (auth user + cascading data).
-    const legacy = (list?.users || []).filter((u) => u.email?.toLowerCase().endsWith("@jeenie.test"));
-    const removed: string[] = [];
-    for (const u of legacy) {
-      await admin.from("user_roles").delete().eq("user_id", u.id);
-      await admin.from("profiles").delete().eq("id", u.id);
-      const { error: delErr } = await admin.auth.admin.deleteUser(u.id);
-      if (!delErr) removed.push(u.email!);
-    }
+
 
     for (const spec of SPECS) {
       let userId: string | null = null;
@@ -64,14 +50,14 @@ Deno.serve(async (req) => {
       if (existing) {
         userId = existing.id;
         await admin.auth.admin.updateUserById(existing.id, {
-          password: spec.password,
+          password: crypto.randomUUID(),
           email_confirm: true,
           user_metadata: { full_name: spec.fullName, role: spec.key },
         });
       } else {
         const { data: created, error } = await admin.auth.admin.createUser({
           email: spec.email,
-          password: spec.password,
+          password: crypto.randomUUID(),
           email_confirm: true,
           user_metadata: { full_name: spec.fullName, role: spec.key },
         });
@@ -122,13 +108,12 @@ Deno.serve(async (req) => {
 
       results[spec.key] = {
         email: spec.email,
-        password: spec.password,
         role: spec.role,
         tier: spec.tier || "free",
       };
     }
 
-    return new Response(JSON.stringify({ ok: true, removed_legacy: removed, users: results }, null, 2), {
+    return new Response(JSON.stringify({ ok: true, users: results }, null, 2), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (e) {

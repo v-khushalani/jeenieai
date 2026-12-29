@@ -153,7 +153,7 @@ export class UserLimitsService {
     const endUTC = new Date(`${todayIST}T23:59:59.999+05:30`).toISOString();
 
     const { count } = await supabase
-      .from('question_attempts')
+      .from('learning_events')
       .select('*', { count: 'exact', head: true })
       .eq('user_id', userId)
       .neq('mode', 'test')
