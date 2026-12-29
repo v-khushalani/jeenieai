@@ -44,6 +44,7 @@ it('locks an expired paper during outages and recovers its original answer exact
   const first = mount();
   fireEvent.click(screen.getByText('My answer'));
   await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+  expect(rpc).toHaveBeenCalledTimes(3);
   expect(screen.getByText('Evaluation pending')).toBeTruthy();
   expect(save).not.toHaveBeenCalled();
   expect(upsert).not.toHaveBeenCalled();

@@ -200,10 +200,13 @@ const TestAttemptPage = () => {
     const tick = () => {
       const left = Math.max(0, Math.ceil((end - Date.now()) / 1000));
       setTimeRemaining(left);
-      if (!left) submitRef.current?.();
+      if (!left) {
+        window.clearInterval(timer);
+        submitRef.current?.();
+      }
     };
-    tick();
     const timer = window.setInterval(tick, 1000);
+    tick();
     return () => window.clearInterval(timer);
   }, [testSession, testSubmitted, user?.id]);
 
