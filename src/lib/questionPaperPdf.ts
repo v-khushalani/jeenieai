@@ -34,10 +34,10 @@ export function repairEscapedLatex(raw: string): string {
   return raw
     .replace(/\t(?=an\b|heta|imes|au\b|ext|riangle|ilde|o\b)/g, "\\t")
     .replace(/\f(?=rac|orall)/g, "\\f")
-    .replace(/\x08(?=eta|ar\b|egin|oldsymbol)/g, "\\b")
+    .replace(new RegExp(String.fromCharCode(8) + String.raw`(?=eta|ar\b|egin|oldsymbol)`, 'g'), "\\b")
     .replace(/\r(?=ho\b|ight|m\b|angle)/g, "\\r")
     .replace(/\v(?=ec\b|arepsilon|arphi)/g, "\\v")
-    .replace(/\x07(?=lpha|pprox)/g, "\\a");
+    .replace(new RegExp(String.fromCharCode(7) + String.raw`(?=lpha|pprox)`, 'g'), "\\a");
 }
 
 const esc = (s: string) =>

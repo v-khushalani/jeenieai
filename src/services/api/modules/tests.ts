@@ -71,13 +71,12 @@ const readPendingTestSyncs = (): PendingTestSyncPayload[] => {
   }
 };
 
-const writePendingTestSyncs = (items: PendingTestSyncPayload[]): void => {
-  if (typeof localStorage === 'undefined') return;
-  safeLocalStorage.setItem(PENDING_TEST_SYNC_KEY, JSON.stringify(items.slice(0, 20)));
+const writePendingTestSyncs = (items: PendingTestSyncPayload[]): boolean => {
+  return safeLocalStorage.setItem(PENDING_TEST_SYNC_KEY, JSON.stringify(items));
 };
 
 export const testsAPI = {
-  queuePendingTestSync(payload: Omit<PendingTestSyncPayload, 'id' | 'createdAt'>): void {
+  queuePendingTestSync(payload: Omit<PendingTestSyncPayload, 'id' | 'createdAt'>): boolean {
     try {
       const existing = readPendingTestSyncs();
       const nextItem: PendingTestSyncPayload = {
@@ -91,9 +90,10 @@ export const testsAPI = {
         return item.subject !== payload.subject || item.userId !== payload.userId || item.createdAt !== nextItem.createdAt;
       });
 
-      writePendingTestSyncs([nextItem, ...deduped]);
+      return writePendingTestSyncs([nextItem, ...deduped]);
     } catch (error) {
       logger.error('Failed to queue pending test sync:', error);
+      return false;
     }
   },
 
@@ -138,12 +138,12 @@ export const testsAPI = {
         if (item.attempts.length > 0) {
           const attemptsResult = await apiClient.rawClient
             .from('question_attempts')
-            .insert(
+            .upsert(
               item.attempts.map((attempt) => ({
                 ...attempt,
                 test_session_id: sessionResult.data.id,
                 mode: 'test',
-              }))
+              })), { onConflict: 'user_id,question_id', ignoreDuplicates: true }
             );
           const { error } = attemptsResult;
 

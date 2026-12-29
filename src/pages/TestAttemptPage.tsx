@@ -328,11 +328,17 @@ const TestAttemptPage = () => {
       setStorageWarning(true);
     }
     try {
+      const timeout = (ms: number) => {
+        if (typeof AbortSignal.timeout === 'function') return AbortSignal.timeout(ms);
+        const controller = new AbortController();
+        window.setTimeout(() => controller.abort(), ms);
+        return controller.signal;
+      };
       const validate = validationClient(
         async answers => supabase.rpc('validate_test_batch' as never, { p_answers: answers } as never)
-          .abortSignal(AbortSignal.timeout(30000)),
+          .abortSignal(timeout(30000)),
         async answer => supabase.rpc('validate_practice_answer', answer)
-          .abortSignal(AbortSignal.timeout(15000)),
+          .abortSignal(timeout(15000)),
       );
       const results = await evaluateTest(testSession.questions, userAnswers, validate);
       const answered = results.filter(r => r.selectedOption);
@@ -341,16 +347,16 @@ const TestAttemptPage = () => {
       const totalTimeSpent = answered.reduce((total, r) => total + r.timeSpent, 0);
 
       const percentage = totalAnswered > 0 ? (correctAnswers / totalAnswered) * 100 : 0;
+      let syncPending = false;
       let persistedSessionId: string | null = null;
-      let attemptInserts: Array<{
-        user_id: string;
-        question_id: string;
-        selected_option: string;
-        is_correct: boolean;
-        time_spent: number;
-        test_session_id: string | null;
-        mode: string;
-      }> = [];
+      // Build the retry payload before either cloud write can fail.
+      const attempts = answered.map(r => ({
+        user_id: user.id,
+        question_id: r.questionId,
+        selected_option: r.selectedOption,
+        is_correct: r.isCorrect,
+        time_spent: r.timeSpent,
+      }));
 
       const appendLocalHistory = () => {
         try {
@@ -399,18 +405,9 @@ const TestAttemptPage = () => {
 
         persistedSessionId = sessionResult.data.id;
 
-        // Save individual test_attempts so questions aren't repeated
-        attemptInserts = results
-          .filter(r => r.selectedOption)
-          .map(r => ({
-            user_id: user.id,
-            question_id: r.questionId,
-            selected_option: r.selectedOption,
-            is_correct: r.isCorrect,
-            time_spent: r.timeSpent,
-            test_session_id: persistedSessionId,
-            mode: 'test',
-          }));
+        const attemptInserts = attempts.map(row => ({
+          ...row, test_session_id: persistedSessionId, mode: 'test',
+        }));
 
         if (attemptInserts.length > 0) {
           // Upsert with ignoreDuplicates so a race / retry never breaks the batch.
@@ -426,7 +423,7 @@ const TestAttemptPage = () => {
         logger.info('Test results saved to database');
       } catch (dbError) {
         logger.error("Database save error:", dbError);
-        testsAPI.queuePendingTestSync({
+        const queued = testsAPI.queuePendingTestSync({
           userId: user.id,
           subject: formatSubjectDisplay(testSession.subject, testSession.title),
           totalQuestions: testSession.questions.length,
@@ -435,16 +432,15 @@ const TestAttemptPage = () => {
           attemptedQuestions: totalAnswered,
           groupTestId: testSession.groupTestId || undefined,
           sessionId: persistedSessionId || testSession.sessionId || null,
-          attempts: attemptInserts,
+          attempts,
         });
+        if (!queued) throw dbError;
         appendLocalHistory();
+        syncPending = true;
         toast.error("Cloud save failed. Result is stored locally and visible in Tests history.");
       }
 
-      safeLocalStorage.setItem(key, JSON.stringify({ completed: true }));
-      safeLocalStorage.removeItem("currentTest");
-
-      safeLocalStorage.setItem(
+      const savedResults = safeLocalStorage.setItem(
         "testResults",
         JSON.stringify({
           testTitle: testSession.title,
@@ -462,9 +458,13 @@ const TestAttemptPage = () => {
         })
       );
 
+      if (!savedResults && !persistedSessionId) throw Error('Could not save result');
+      safeLocalStorage.setItem(key, JSON.stringify({ completed: true }));
+      safeLocalStorage.removeItem("currentTest");
+      if (!savedResults) safeLocalStorage.removeItem('testResults');
       if (testSession.plannerTaskId) writeEvidence(user.id, testSession.plannerTaskId, { questionIds: [], reviewed: true });
       invalidatePlannerCache(user.id);
-      toast.success("Test submitted successfully!");
+      if (!syncPending) toast.success("Test submitted successfully!");
       navigate(persistedSessionId ? `/test-results/${persistedSessionId}` : "/test-results");
 
     } catch (error) {
@@ -509,7 +509,7 @@ const TestAttemptPage = () => {
       <main className="min-h-dvh grid place-items-center p-6 bg-background text-foreground">
         <div className="max-w-md space-y-4 text-center" role="status">
           <h1 className="text-xl font-semibold">{pending ? 'Evaluation pending' : 'Checking your answers…'}</h1>
-          <p>{pending ? 'We could not confirm every answer. No provisional score has been assigned. Retry when connected. If this continues, contact support.' : 'Please keep this tab open.'}</p>
+          <p>{pending ? 'We could not finish checking or saving your submission. No provisional score has been assigned. Retry when connected. If this continues, contact support.' : 'Please keep this tab open.'}</p>
           <p>{storageWarning ? 'Device storage unavailable. Keep this tab open to preserve answers.' : 'Your answers are locked and saved on this device.'}</p>
           {pending && <Button onClick={handleSubmitTest}>Retry evaluation</Button>}
         </div>
