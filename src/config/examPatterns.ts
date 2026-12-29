@@ -52,15 +52,15 @@ export const EXAM_PATTERNS: Record<string, ExamPattern> = {
   },
   NEET: {
     name: 'NEET',
-    duration: 200,
+    duration: 180,
     subjects: ['Physics', 'Chemistry', 'Biology'],
     subjectConfig: {
-      Physics: { questionsPerSubject: 50, correctMarks: 4, incorrectMarks: -1 },
-      Chemistry: { questionsPerSubject: 50, correctMarks: 4, incorrectMarks: -1 },
-      Biology: { questionsPerSubject: 100, correctMarks: 4, incorrectMarks: -1 },
+      Physics: { questionsPerSubject: 45, correctMarks: 4, incorrectMarks: -1 },
+      Chemistry: { questionsPerSubject: 45, correctMarks: 4, incorrectMarks: -1 },
+      Biology: { questionsPerSubject: 90, correctMarks: 4, incorrectMarks: -1 },
     },
-    totalQuestions: 200,
-    totalMarks: 720, // NEET has 200 Qs but only 180 are mandatory (Section A 35 + Section B 15 per subject). Simplified here.
+    totalQuestions: 180,
+    totalMarks: 720,
   },
   'MHT-CET': {
     name: 'MHT-CET',

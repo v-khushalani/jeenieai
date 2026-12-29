@@ -438,7 +438,7 @@ const TestResultsPage = () => {
                           {(() => {
                             const question = testResult.questions?.find(q => q.id === result.questionId);
                             const qType = question?.question_type || 'single_correct';
-                            const isNumerical = qType === 'numerical_int' || qType === 'numerical_decimal';
+                            const isNumerical = qType === 'numerical_int' || qType === 'numerical_decimal' || qType === 'numerical';
                             const isMulti = qType === 'multi_correct';
 
                             const correctSet = new Set<string>(

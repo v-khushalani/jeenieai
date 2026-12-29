@@ -35,7 +35,8 @@ import {
   getPracticeQuestions,
   getTestSeriesQuestions,
 } from '@/utils/batchQueryBuilder';
-import { pickNtaPaper } from '@/lib/ntaLayout';
+import { strictMock, PaperShortage, orderForNta } from '@/lib/ntaLayout';
+import { fullPaper } from '@/lib/mockInventory';
 import { getExamPattern, EXAM_PATTERNS, balanceQuestionsBySubject, normalizeSubjectName } from '@/config/examPatterns';
 import { fetchAllPaginated } from '@/utils/supabasePagination';
 import { normalizeTargetExam } from '@/config/goalConfig';
@@ -479,23 +480,9 @@ const TestPage: React.FC = () => {
   };
 
   const getAttemptedQuestionIds = async (userId: string): Promise<Set<string>> => {
-    const settledResults = await Promise.allSettled([
-      fetchAllPaginated(() => supabase.from('question_attempts').select('question_id').eq('user_id', userId)),
-    ]);
-
-    const attemptedIds = new Set<string>();
-
-    settledResults.forEach((result, index) => {
-      if (result.status === 'fulfilled') {
-        (result.value || []).forEach((row: any) => {
-          if (row?.question_id) attemptedIds.add(row.question_id);
-        });
-      } else {
-        logger.warn('Failed to load attempted questions', { index, error: result.reason });
-      }
-    });
-
-    return attemptedIds;
+    const rows = await fetchAllPaginated<{ question_id: string }>(() =>
+      supabase.from('question_attempts').select('question_id').eq('user_id', userId).order('question_id'));
+    return new Set(rows.map(row => row.question_id));
   };
 
   const handleSubjectToggle = (subject: string) => {
@@ -583,47 +570,54 @@ const TestPage: React.FC = () => {
 
         const attemptedIds = await getAttemptedQuestionIds(user.id);
 
-        // Fetch per-subject to match actual exam pattern
-        const allSelected: any[] = [];
-        for (const subject of pattern.subjects) {
-          const config = pattern.subjectConfig[subject];
-          const examAliases = getExamAliases(pyqExam, parseGrade(profile?.grade || 12));
+        const allSelected = strictMock(pattern.name)
+          ? await fullPaper(pattern, attemptedIds, Number(pyqYear))
+          : await (async () => {
+              // Fetch per-subject to match actual exam pattern
+              const allSelected: any[] = [];
+              for (const subject of pattern.subjects) {
+                const config = pattern.subjectConfig[subject];
+                const examAliases = getExamAliases(pyqExam, parseGrade(profile?.grade || 12));
 
-          const subjectQs = await fetchAllPaginated(() =>
-            supabase
-              .from('questions_public')
-              .select('*')
-              .in('exam', examAliases)
-              .eq('year', parseInt(pyqYear))
-              .eq('subject', subject)
-              .or('is_active.is.null,is_active.eq.true')
-          );
-          logger.info('PYQ test subject query', { 
-            subject, 
-            pyqExam,
-            examAliases,
-            year: pyqYear,
-            questionsFound: subjectQs?.length || 0
-          });
+                const subjectQs = await fetchAllPaginated(() =>
+                  supabase
+                    .from('questions_public')
+                    .select('*')
+                    .in('exam', examAliases)
+                    .eq('year', parseInt(pyqYear))
+                    .eq('subject', subject)
+                    .or('is_active.is.null,is_active.eq.true')
+                );
+                logger.info('PYQ test subject query', { 
+                  subject, 
+                  pyqExam,
+                  examAliases,
+                  year: pyqYear,
+                  questionsFound: subjectQs?.length || 0
+                });
           
-          if (subjectQs && subjectQs.length > 0) {
-            const filtered = subjectQs.filter(q => !attemptedIds.has(q.id));
-            const shuffled = filtered.sort(() => Math.random() - 0.5);
-            allSelected.push(...shuffled.slice(0, config.questionsPerSubject));
-          }
-        }
+                if (subjectQs && subjectQs.length > 0) {
+                  const filtered = subjectQs.filter(q => !attemptedIds.has(q.id));
+                  const shuffled = filtered.sort(() => Math.random() - 0.5);
+                  allSelected.push(...shuffled.slice(0, config.questionsPerSubject));
+                }
+              }
 
-        if (allSelected.length === 0) {
-          toast.dismiss();
-          toast.error("No PYQ questions available for this exam and year.");
-          setLoading(false);
-          return;
-        }
+              if (allSelected.length === 0) {
+                toast.dismiss();
+                toast.error("No PYQ questions available for this exam and year.");
+                setLoading(false);
+                return [];
+              }
 
-        if (allSelected.length < pattern.totalQuestions) {
-          toast.dismiss();
-          toast.info(`Only ${allSelected.length} PYQ questions available (${pattern.totalQuestions} needed for full paper).`);
-        }
+              if (allSelected.length < pattern.totalQuestions) {
+                toast.dismiss();
+                toast.info(`Only ${allSelected.length} PYQ questions available (${pattern.totalQuestions} needed for full paper).`);
+              }
+
+              return allSelected;
+            })();
+        if (!allSelected.length) return;
 
         const reservedSessionId = await reserveSessionOrProceedLocally(
           user.id,
@@ -653,7 +647,7 @@ const TestPage: React.FC = () => {
       } catch (error) {
         logger.error('Error starting PYQ test:', error);
         toast.dismiss();
-        toast.error("Failed to start PYQ test");
+        toast.error(error instanceof PaperShortage ? error.message : "Failed to start PYQ test. Please retry.");
         setLoading(false);
       }
       return;
@@ -686,52 +680,40 @@ const TestPage: React.FC = () => {
         
         const attemptedIds = await getAttemptedQuestionIds(user.id);
 
-        const rawQuestions = await getTestSeriesQuestions({
-          batchId: testBatch?.id || '',
-          examType: examPatternName,
-          grade: userGrade,
-          subjects: pattern.subjects,
-          testDuration: pattern.duration,
-          difficulty: 'Mixed',
-          excludeIds: Array.from(attemptedIds),
-        });
+        const allSelected = strictMock(pattern.name)
+          ? await fullPaper(pattern, attemptedIds)
+          : await (async () => {
+              const rawQuestions = await getTestSeriesQuestions({
+                batchId: testBatch?.id || '',
+                examType: examPatternName,
+                grade: userGrade,
+                subjects: pattern.subjects,
+                testDuration: pattern.duration,
+                difficulty: 'Mixed',
+                excludeIds: Array.from(attemptedIds),
+              });
 
-        logger.info('Full mock test questions fetched', {
-          examPatternName,
-          batchId: testBatch?.id || null,
-          questionCount: rawQuestions.length,
-        });
+              logger.info('Full mock test questions fetched', {
+                examPatternName,
+                batchId: testBatch?.id || null,
+                questionCount: rawQuestions.length,
+              });
 
-        // Balanced paper: every subject gets its own quota so one subject
-        // (usually Physics, which has the biggest question bank) can't dominate.
-        const freshPool = rawQuestions
-          .filter((question) => !attemptedIds.has(question.id))
-          .sort(() => Math.random() - 0.5);
+              // Balanced paper: every subject gets its own quota so one subject
+              // (usually Physics, which has the biggest question bank) can't dominate.
+              const freshPool = rawQuestions
+                .filter((question) => !attemptedIds.has(question.id))
+                .sort(() => Math.random() - 0.5);
 
-        // NTA paper: JEE Main = 20 MCQ (Section A) + 5 numerical (Section B) per subject.
-        const perSubject = Math.round(pattern.totalQuestions / pattern.subjects.length);
-        const numericalPerSubject = pattern.name === 'JEE Mains' ? 5 : 0;
-        const allSelected = pickNtaPaper(freshPool, pattern.subjects, perSubject, numericalPerSubject);
-
-        logger.info('Full mock test subject split', {
-          split: pattern.subjects.map((subject) => ({
-            subject,
-            count: allSelected.filter((q) => normalizeSubjectName(q.subject) === normalizeSubjectName(subject)).length,
-          })),
-        });
-
-        if (allSelected.length === 0) {
-          toast.dismiss();
-          toast.error("No new questions available! All questions already attempted.");
-          setLoading(false);
-          return;
-        }
-
+              const allSelected = orderForNta(pattern.subjects.flatMap(subject =>
+                freshPool.filter(q => normalizeSubjectName(q.subject) === subject).slice(0, pattern.subjectConfig[subject].questionsPerSubject)
+              ), pattern.subjects);
+              return allSelected;
+            })();
+        if (!allSelected.length) throw new PaperShortage('No new questions available.');
         if (allSelected.length < pattern.totalQuestions) {
-          toast.dismiss();
-          toast.info(`Only ${allSelected.length} new questions available (${pattern.totalQuestions} needed for full paper). Starting with available questions.`);
+          toast.info(`Only ${allSelected.length} new questions available.`);
         }
-
 
         const reservedSessionId = await reserveSessionOrProceedLocally(
           user.id,
@@ -762,7 +744,7 @@ const TestPage: React.FC = () => {
       } catch (error) {
         logger.error('Error starting test:', error);
         toast.dismiss();
-        toast.error("Failed to start test");
+        toast.error(error instanceof PaperShortage ? error.message : "Failed to start test. Please retry.");
         setLoading(false);
       }
       return;

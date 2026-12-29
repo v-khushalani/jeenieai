@@ -1,3 +1,5 @@
+import { mockIds } from '@/lib/mockInventory';
+import { strictMock } from '@/lib/ntaLayout';
 import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -38,7 +40,7 @@ const GROUP_TEST_PRESETS: Record<Exclude<GroupTestType, "custom">, {
   },
   neet_full: {
     label: "NEET Full Syllabus",
-    description: "200 questions, 200 min, real NEET split",
+    description: "180 questions, 180 min · Physics 45, Chemistry 45, Biology 90",
     patternName: "NEET",
     examAliases: ["NEET"],
   },
@@ -323,37 +325,41 @@ const CreateGroupTestPage = () => {
 
         const pattern = getExamPattern(preset.patternName);
         examPatternLabel = pattern.name;
-        const selectedBySubject: string[] = [];
+        if (strictMock(pattern.name)) {
+          questionIds = await mockIds(pattern, new Set());
+        } else {
+          const selectedBySubject: string[] = [];
 
 
-        for (const subject of pattern.subjects) {
-          const perSubjectConfig = pattern.subjectConfig[subject];
+          for (const subject of pattern.subjects) {
+            const perSubjectConfig = pattern.subjectConfig[subject];
 
-          const { data: subjectQuestions, error: subjectError } = await supabase
-            .from("questions_public")
-            .select("id")
-            .in("exam", preset.examAliases)
-            .eq("subject", subject)
-            .or('is_active.is.null,is_active.eq.true')
-            .limit(perSubjectConfig.questionsPerSubject * 3);
+            const { data: subjectQuestions, error: subjectError } = await supabase
+              .from("questions_public")
+              .select("id")
+              .in("exam", preset.examAliases)
+              .eq("subject", subject)
+              .or('is_active.is.null,is_active.eq.true')
+              .limit(perSubjectConfig.questionsPerSubject * 3);
 
-          if (subjectError) throw subjectError;
+            if (subjectError) throw subjectError;
 
-          const shuffledSubject = (subjectQuestions || []).sort(() => Math.random() - 0.5);
-          const picked = shuffledSubject.slice(0, perSubjectConfig.questionsPerSubject).map((q) => q.id);
-          selectedBySubject.push(...picked);
-        }
+            const shuffledSubject = (subjectQuestions || []).sort(() => Math.random() - 0.5);
+            const picked = shuffledSubject.slice(0, perSubjectConfig.questionsPerSubject).map((q) => q.id);
+            selectedBySubject.push(...picked);
+          }
 
-        if (selectedBySubject.length === 0) {
-          toast.error("No questions available for selected full syllabus pattern");
-          setLoading(false);
-          return;
-        }
+          if (selectedBySubject.length === 0) {
+            toast.error("No questions available for selected full syllabus pattern");
+            setLoading(false);
+            return;
+          }
 
-        questionIds = selectedBySubject;
+          questionIds = selectedBySubject;
 
-        if (questionIds.length < pattern.totalQuestions) {
-          toast.info(`Only ${questionIds.length} questions available for ${pattern.name}. Test will start with available questions.`);
+          if (questionIds.length < pattern.totalQuestions) {
+            toast.info(`Only ${questionIds.length} questions available for ${pattern.name}. Test will start with available questions.`);
+          }
         }
       }
 
