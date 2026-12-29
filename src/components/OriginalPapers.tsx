@@ -14,9 +14,22 @@ function Reader({paper, close, exam}: {paper:Paper;close:()=>void;exam:string}) 
   const [failed,setFailed] = useState(false);
   const [end,setEnd] = useState(0);
   const [now,setNow] = useState(Date.now);
-  const key = 'pyq-notes:'+user?.id+':'+paper.sha256;
-  const [notes,setNotes] = useState(()=>safeStorage.getItem(key)||'');
+  const key = 'pyq-responses:'+user?.id+':'+paper.sha256;
+  const [answers,setAnswers] = useState<Record<number,string>>(()=>safeStorage.getJSON(key,{}) || {});
   const [saved,setSaved] = useState(true);
+  const [positions,setPositions] = useState<{ordinal:number;official_id:string|null}[]>([]);
+  const [selected,setSelected] = useState(1);
+  const [orderFailed,setOrderFailed] = useState(false);
+  useEffect(()=>{
+    let active=true;
+    supabase.from('pyq_question_order').select('ordinal,official_id')
+      .eq('paper_sha256',paper.sha256).order('ordinal').then(({data,error})=>{
+        if(!active) return;
+        if(error || !data?.length || data.some((r,i)=>r.ordinal!==i+1)) setOrderFailed(true);
+        else setPositions(data);
+      });
+    return ()=>{active=false};
+  },[paper.sha256]);
   useEffect(()=>{
     let active=true;
     supabase.storage.from('pyq-originals').createSignedUrl(paper.sha256+'.pdf', 14400)
@@ -45,11 +58,27 @@ function Reader({paper, close, exam}: {paper:Paper;close:()=>void;exam:string}) 
       <Viewer signedUrl={url} title={paper.session} className="h-[68dvh]" />
     </Suspense> : <p role="status">{failed ? 'Unable to open the saved copy. Use the official source below.' : 'Opening PDF…'}</p>}
     <a className="underline text-sm" href={paper.url} target="_blank" rel="noopener noreferrer">Official source ↗</a>
-    <label className="block text-sm">Answer notes · {saved?'saved on this device':'local save failed'}
-      <textarea className="mt-2 w-full border rounded-lg p-3 bg-background" rows={5}
-        placeholder="Use the paper’s question numbers and subject names" value={notes}
-        onChange={e=>{setNotes(e.target.value);setSaved(!!safeStorage.setItem(key,e.target.value))}}/>
-    </label>
+    {orderFailed && <p role="alert">Answer sheet unavailable. Reopen the paper to retry.</p>}
+    {!!positions.length && <section className="space-y-2">
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <strong>Answer sheet</strong>
+        <span>{positions.filter(p=>answers[p.ordinal]?.trim()).length} / {positions.length} answered</span>
+      </div>
+      <p className="text-xs">Positions follow the PDF from start to finish, even where printed numbering restarts. Answers stay on this device.</p>
+      <div className="flex items-center justify-between gap-2">
+        <Button variant="outline" disabled={selected===1} onClick={()=>setSelected(selected-1)}>Previous</Button>
+        <select aria-label="Paper position" className="p-2 rounded border bg-background" value={selected} onChange={e=>setSelected(Number(e.target.value))}>
+          {positions.map(p=><option key={p.ordinal} value={p.ordinal}>{p.ordinal}{answers[p.ordinal]?.trim()?' ✓':''}</option>)}
+        </select>
+        <Button variant="outline" disabled={selected===positions.length} onClick={()=>setSelected(selected+1)}>Next</Button>
+      </div>
+      <label className="block text-sm">Position {selected} {positions[selected-1]?.official_id && '· ID '+positions[selected-1].official_id}
+        <input className="mt-1 w-full border rounded-lg p-3 bg-background" maxLength={150}
+          placeholder="Option, multiple choices, match or number" value={answers[selected]||''}
+          onChange={e=>{const next={...answers,[selected]:e.target.value};setAnswers(next);setSaved(safeStorage.setJSON(key,next))}}/>
+      </label>
+      {!saved && <p role="alert">Local save failed. Keep this tab open.</p>}
+    </section>}
   </div>;
 }
 
