@@ -14,6 +14,18 @@ export type Database = {
   }
   public: {
     Tables: {
+      pyq_originals: {
+        Row: { exam: string; year: number; session: string; sha256: string; pages: number; url: string; incomplete: boolean; stored: boolean; question_ids: string[] }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
+      pyq_question_order: {
+        Row: { paper_sha256: string; ordinal: number; official_id: string | null; question_id: string | null }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
       _backup_questions_chapter_reconcile: {
         Row: {
           backed_up_at: string | null

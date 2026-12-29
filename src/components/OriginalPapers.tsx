@@ -1,0 +1,95 @@
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { supabase } from '@/integrations/supabase/client';
+import { Button } from '@/components/ui/button';
+import safeStorage from '@/utils/safeStorage';
+import { useAuth } from '@/contexts/AuthContext';
+
+const Viewer = lazy(() => import('@/components/educator/ProtectedPDFViewer'));
+type Paper = {year:number;session:string;sha256:string;pages:number;url:string};
+const exams: Record<string,string> = {'JEE Mains':'JEE Main','JEE Advanced':'JEE Advanced',NEET:'NEET','MH-CET':'MHT-CET'};
+
+function Reader({paper, close, exam}: {paper:Paper;close:()=>void;exam:string}) {
+  const {user} = useAuth();
+  const [url,setUrl] = useState('');
+  const [failed,setFailed] = useState(false);
+  const [end,setEnd] = useState(0);
+  const [now,setNow] = useState(Date.now);
+  const key = 'pyq-notes:'+user?.id+':'+paper.sha256;
+  const [notes,setNotes] = useState(()=>safeStorage.getItem(key)||'');
+  const [saved,setSaved] = useState(true);
+  useEffect(()=>{
+    let active=true;
+    supabase.storage.from('pyq-originals').createSignedUrl(paper.sha256+'.pdf', 14400)
+      .then(({data,error})=>{
+        if(!active) return;
+        if(error || !data?.signedUrl) setFailed(true);
+        else setUrl(data.signedUrl);
+      }).catch(()=>{if(active) setFailed(true)});
+    return ()=>{active=false};
+  },[paper.sha256]);
+  useEffect(()=>{
+    if(!end) return;
+    const id=setInterval(()=>{const t=Date.now();setNow(t);if(t>=end)clearInterval(id)},1000);
+    return ()=>clearInterval(id);
+  },[end]);
+  const remaining=Math.max(0,Math.ceil((end-now)/1000));
+  return <div className="space-y-3">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <Button variant="outline" onClick={close}>Back to papers</Button>
+      {url && (end ? <strong>{remaining ? Math.floor(remaining/60)+'m '+(remaining%60)+'s left' : 'Time up'}</strong>
+        : <Button onClick={()=>{const t=Date.now(); setNow(t); setEnd(t+180*60000)}}>Start 180 min timer</Button>)}
+    </div>
+    <div className="text-sm">{exam} · {paper.year} · {paper.session} · {paper.pages} pages</div>
+    <p className="text-xs">Self-practice only. The official file can include answers. No automated score or mock credit used. Closing the paper stops the optional timer.</p>
+    {url ? <Suspense fallback={<p>Opening PDF…</p>}>
+      <Viewer signedUrl={url} title={paper.session} className="h-[68dvh]" />
+    </Suspense> : <p role="status">{failed ? 'Unable to open the saved copy. Use the official source below.' : 'Opening PDF…'}</p>}
+    <a className="underline text-sm" href={paper.url} target="_blank" rel="noopener noreferrer">Official source ↗</a>
+    <label className="block text-sm">Answer notes · {saved?'saved on this device':'local save failed'}
+      <textarea className="mt-2 w-full border rounded-lg p-3 bg-background" rows={5}
+        placeholder="Use the paper’s question numbers and subject names" value={notes}
+        onChange={e=>{setNotes(e.target.value);setSaved(!!safeStorage.setItem(key,e.target.value))}}/>
+    </label>
+  </div>;
+}
+
+export default function OriginalPapers({exam,limit}:{exam:string;limit:number}) {
+  const [all,setAll]=useState<Paper[]>([]);
+  const [year,setYear]=useState('');
+  const [paper,setPaper]=useState<Paper|null>(null);
+  const [state,setState]=useState<'loading'|'ready'|'error'>('loading');
+  const [retry,setRetry]=useState(0);
+  useEffect(()=>{
+    let active=true;
+    setState('loading');
+    supabase.from('pyq_originals').select('year,session,sha256,pages,url')
+      .eq('exam',exams[exam]).eq('stored',true).eq('incomplete',false)
+      .order('year',{ascending:false}).order('session')
+      .then(({data,error})=>{
+        if(!active)return;
+        if(error){setState('error');return}
+        setAll(data||[]);setYear(String(data?.[0]?.year||''));setState('ready');
+      });
+    return ()=>{active=false};
+  },[exam,retry]);
+  if(state==='loading')return <p role="status">Loading original papers…</p>;
+  if(state==='error')return <Button onClick={()=>setRetry(x=>x+1)}>Could not load papers. Retry</Button>;
+  if(!all.length)return <p>No original PDF available for this exam yet.</p>;
+  if(paper)return <Reader key={paper.sha256} paper={paper} exam={exams[exam]} close={()=>setPaper(null)} />;
+  const years=[...new Set(all.map(p=>p.year))].slice(0,limit);
+  return <div className="space-y-3">
+    <label className="font-semibold">2. Year
+      <select className="ml-3 rounded-lg border p-2 bg-background" value={year} onChange={e=>setYear(e.target.value)}>
+        {years.map(y=><option value={y} key={y}>{y}</option>)}
+      </select>
+    </label>
+    <p className="text-sm">Original PDF order · Self-practice only · May include answers</p>
+    <div className="grid gap-2 sm:grid-cols-2">
+      {all.filter(p=>String(p.year)===year).sort((a,b)=>a.session.localeCompare(b.session,'en',{numeric:true})).map(p=>
+        <button type="button" className="text-left p-3 rounded-lg bg-[#e6eeff] text-[#013062] hover:underline" key={p.sha256} onClick={()=>setPaper(p)}>
+          <strong>{p.session}</strong><span className="block text-xs">{p.pages} pages · Open paper</span>
+        </button>)}
+    </div>
+    <p className="text-xs">Source · {exam==='JEE Advanced'?'JEE Advanced official archive':'National Testing Agency'}</p>
+  </div>;
+}
