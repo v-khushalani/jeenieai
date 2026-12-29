@@ -58,8 +58,8 @@ export default function ClassRecapTest() {
 
       let qb = supabase
         .from('questions')
-        .select('id, question_text, option_a, option_b, option_c, option_d, correct_option, correct_answer, explanation, difficulty')
-        .eq('is_active', true)
+        .select('id, question_text, option_a, option_b, option_c, option_d, difficulty')
+        .eq('is_active', true).eq('question_type', 'single_correct')
         .limit(60);
 
       if (cl.chapter_id) qb = qb.eq('chapter_id', cl.chapter_id);
@@ -69,7 +69,7 @@ export default function ClassRecapTest() {
       const { data: qs, error: qErr } = await qb;
       if (qErr) throw qErr;
 
-      const valid = (qs ?? []).filter(q => q.question_text && (q.option_a || q.correct_answer));
+      const valid = (qs ?? []).filter(q => q.question_text && q.option_a && q.option_b);
       const shuffled = valid.sort(() => Math.random() - 0.5).slice(0, RECAP_SIZE);
       if (shuffled.length === 0) {
         toast.error('Is chapter ke questions abhi nahi hain — dusra chapter try karo');
@@ -90,20 +90,30 @@ export default function ClassRecapTest() {
   ] as const).filter(([, v]) => !!v) : [], [current]);
 
   const event = useSubmissionRef(crypto.randomUUID());
-  const saving = useSubmissionRef(false);
+  const submitting = useSubmissionRef(false);
   const submit = async () => {
     if (!current || !picked) return;
-    const correct = picked.toUpperCase() === (current.correct_option ?? '').toUpperCase();
-    if (!user?.id || revealed || saving.current) return;
-    saving.current = true;
+    let correct = false;
+    if (!user?.id || revealed || submitting.current) return;
+    submitting.current = true;
+    setSaving(true);
     try {
+      const { data, error } = await supabase.rpc('validate_practice_answer', {
+        p_question_id: current.id, p_selected_options: [picked], p_numerical_answer: null
+      });
+      const key = data as { is_correct?: boolean; correct_option?: string; correct_options?: string[]; explanation?: string };
+      const option = (key?.correct_option || key?.correct_options?.[0] || '').trim().toUpperCase();
+      if (error || typeof key?.is_correct !== 'boolean' || !opts.some(([letter]) => letter === option)) throw Error('Invalid key');
+      correct = key.is_correct;
       await savePracticeAttempt({userId:user.id,questionId:current.id,selectedOption:picked,
         selectedOptions:[picked],correct,seconds:0,mode:'class_recap'}, event.current);
+      setQuestions(rows => rows.map(q => q.id === current.id
+        ? { ...q, correct_option: option, explanation: key.explanation } : q));
       event.current = crypto.randomUUID();
     } catch {
       toast.error('Answer not saved. Please retry.');
       return;
-    } finally { saving.current = false; }
+    } finally { submitting.current = false; setSaving(false); }
     setRevealed(true);
     setAnswers((prev) => [...prev, { q: current, picked, correct }]);
     if (user?.id) {
@@ -256,7 +266,7 @@ export default function ClassRecapTest() {
                     <button
                       key={letter}
                       onClick={() => !revealed && setPicked(letter)}
-                      disabled={revealed}
+                      disabled={revealed || saving}
                       className={`w-full text-left p-2.5 rounded-lg border text-sm transition flex items-start gap-2.5
                         ${isCorrect ? 'border-emerald-500 bg-emerald-500/10' :
                           isWrong ? 'border-rose-500 bg-rose-500/10' :
@@ -282,7 +292,7 @@ export default function ClassRecapTest() {
           </Card>
 
           {!revealed ? (
-            <Button className="w-full h-11" disabled={!picked} onClick={submit}>Submit</Button>
+            <Button className="w-full h-11" disabled={!picked || saving} onClick={submit}>Submit</Button>
           ) : (
             <Button className="w-full h-11" onClick={next} disabled={saving}>
               {saving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <ArrowRight className="w-4 h-4 mr-2" />}

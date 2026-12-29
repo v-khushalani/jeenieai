@@ -402,7 +402,7 @@ const PracticePage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [subject, chapterId, topicId, user, chapter, topicFilterName, isRevisit, isMissionBlock, missionTarget, ladderScope]);
+  }, [subject, chapterId, topicId, user, topicFilterName, isRevisit, missionTarget, ladderScope]);
 
   // NOTE: currentDifficulty intentionally NOT in deps — order is recomputed in
   // orderPoolByLevel on next fetch instead of refetching mid-session, which would

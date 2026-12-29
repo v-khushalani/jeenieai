@@ -176,7 +176,7 @@ const TestPage: React.FC = () => {
     </div>
   );
 
-  const getLocalHistory = (): TestHistorySession[] => {
+  const getLocalHistory = useCallback((): TestHistorySession[] => {
     try {
         const raw = safeLocalStorage.getItem(LOCAL_TEST_HISTORY_KEY + user?.id);
         if (!raw) return [];
@@ -195,7 +195,7 @@ const TestPage: React.FC = () => {
         logger.warn('Invalid local test history format, ignoring.', err);
         return [];
       }
-    };
+    }, [user?.id]);
 
     useEffect(() => {
       let cancelled = false;
@@ -448,7 +448,7 @@ const TestPage: React.FC = () => {
       setHistoryLoadError('Cloud history unavailable right now. Showing local history only.');
       setTestHistory(getLocalHistory());
     }
-  }, [user?.id]);
+  }, [getLocalHistory]);
 
       useEffect(() => {
         loadHistory();
