@@ -23,7 +23,7 @@ export const ShareCardDialog = ({
   open,
   onOpenChange,
   opts,
-  shareText = 'Beat me on JEEnie 🧞‍♂️',
+  shareText = 'Beat me on JEEnie',
   filename = 'jeenie-share.png',
 }: ShareCardDialogProps) => {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);

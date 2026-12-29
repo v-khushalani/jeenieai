@@ -253,7 +253,7 @@ const TestResultsPage = () => {
 
 🔥 *${performance.label} Performance!*
 
-🧞‍♂️ _Powered by JEEnie — AI-Powered JEE/NEET Prep_
+_Powered by JEEnie — AI-Powered JEE/NEET Prep_
 🚀 https://www.jeenie.website`;
 
     window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(message)}`, "_blank");

@@ -36,9 +36,10 @@ import {
   getPracticeQuestions,
   getTestSeriesQuestions,
 } from '@/utils/batchQueryBuilder';
-import { strictMock, PaperShortage, orderForNta } from '@/lib/ntaLayout';
-import { fullPaper } from '@/lib/mockInventory';
-import { getExamPattern, EXAM_PATTERNS, balanceQuestionsBySubject, normalizeSubjectName } from '@/config/examPatterns';
+import { PaperShortage } from '@/lib/ntaLayout';
+import type { PaperSet } from '@/lib/paperSelection';
+import { fullPaper, mockHistory, pastPaper, pastPapers } from '@/lib/mockInventory';
+import { getExamPattern, EXAM_PATTERNS, balanceQuestionsBySubject } from '@/config/examPatterns';
 import { fetchAllPaginated } from '@/utils/supabasePagination';
 import { normalizeTargetExam } from '@/config/goalConfig';
 import { formatSubjectDisplay } from '@/utils/subjectDisplay';
@@ -79,9 +80,31 @@ const TestPage: React.FC = () => {
   const testGridClass = hasProAccess
     ? 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 sm:gap-5 py-2 sm:py-4'
     : 'grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5 py-2 sm:py-4';
-  const currentYear = new Date().getFullYear();
   const pyqYearLimit = hasProAccess ? 10 : FREE_LIMITS.pyqYears;
-  const pyqYears = Array.from({ length: pyqYearLimit }, (_, i) => (currentYear - i).toString());
+  const [papers, setPapers] = useState<PaperSet[]>([]);
+  const [session, setSession] = useState('');
+  const [archiveStatus, setArchiveStatus] = useState<'loading'|'failed'|'ready'>('loading');
+  const [reload, setReload] = useState(0);
+  const pyqYears = [...new Set(papers.map(p => String(p.year)))];
+  const sessions = papers.filter(p => String(p.year) === pyqYear);
+  const chosen = sessions.find(p => p.session === session);
+  const minutes = chosen ? Math.max(1, Math.ceil(chosen.ids.length * getExamPattern(pyqExam).duration /
+    getExamPattern(pyqExam).totalQuestions)) : 0;
+
+  useEffect(() => {
+    if (testMode !== 'pyq' || !pyqExam || !pyqEnabled) return;
+    let cancelled = false;
+    setArchiveStatus('loading');
+    setPapers([]);
+    setPyqYear('');
+    setSession('');
+    pastPapers(getExamPattern(pyqExam), pyqYearLimit).then(rows => {
+      if (cancelled) return;
+      setPapers(rows);
+      setArchiveStatus('ready');
+    }).catch(() => { if (!cancelled) setArchiveStatus('failed'); });
+    return () => { cancelled = true; };
+  }, [testMode, pyqExam, pyqYearLimit, pyqEnabled, reload]);
 
   const testHistorySection = () => (
     <div className="mb-6 p-4 rounded-2xl border border-border bg-card/60 shadow-xs">
@@ -460,7 +483,7 @@ const TestPage: React.FC = () => {
     totalQuestions: number,
     title: string,
     questionIds: string[],
-    groupTestId?: string
+    requireReservation = false
   ): Promise<string | null> => {
     const reservation = await testsAPI.reserveTestSessionLegacy(
       userId,
@@ -468,10 +491,10 @@ const TestPage: React.FC = () => {
       totalQuestions,
       title,
       questionIds,
-      groupTestId,
     );
 
     if (reservation.error || !reservation.data?.id) {
+      if (requireReservation) throw new PaperShortage('Could not save this paper to your mock history. Please retry.');
       logger.warn('Unable to reserve test session, continuing in local mode.', {
         code: reservation.error?.code,
         message: reservation.error?.message,
@@ -555,8 +578,8 @@ const TestPage: React.FC = () => {
 
     // For PYQ mock test
     if (mode === "pyq") {
-      if (!pyqExam || !pyqYear) {
-        toast.error("Please select exam and year");
+      if (!chosen || !pyqEnabled || archiveStatus !== 'ready') {
+        toast.error("Select an exam, year and session");
         return;
       }
       setLoading(true);
@@ -570,72 +593,22 @@ const TestPage: React.FC = () => {
           return;
         }
 
-        const pattern = getExamPattern(pyqExam);
-
-        const attemptedIds = await getAttemptedQuestionIds(user.id);
-
-        const allSelected = strictMock(pattern.name)
-          ? await fullPaper(pattern, attemptedIds, Number(pyqYear))
-          : await (async () => {
-              // Fetch per-subject to match actual exam pattern
-              const allSelected: any[] = [];
-              for (const subject of pattern.subjects) {
-                const config = pattern.subjectConfig[subject];
-                const examAliases = getExamAliases(pyqExam, parseGrade(profile?.grade || 12));
-
-                const subjectQs = await fetchAllPaginated(() =>
-                  supabase
-                    .from('questions_public')
-                    .select('*')
-                    .in('exam', examAliases)
-                    .eq('year', parseInt(pyqYear))
-                    .eq('subject', subject)
-                    .or('is_active.is.null,is_active.eq.true')
-                );
-                logger.info('PYQ test subject query', { 
-                  subject, 
-                  pyqExam,
-                  examAliases,
-                  year: pyqYear,
-                  questionsFound: subjectQs?.length || 0
-                });
-          
-                if (subjectQs && subjectQs.length > 0) {
-                  const filtered = subjectQs.filter(q => !attemptedIds.has(q.id));
-                  const shuffled = filtered.sort(() => Math.random() - 0.5);
-                  allSelected.push(...shuffled.slice(0, config.questionsPerSubject));
-                }
-              }
-
-              if (allSelected.length === 0) {
-                toast.dismiss();
-                toast.error("No PYQ questions available for this exam and year.");
-                setLoading(false);
-                return [];
-              }
-
-              if (allSelected.length < pattern.totalQuestions) {
-                toast.dismiss();
-                toast.info(`Only ${allSelected.length} PYQ questions available (${pattern.totalQuestions} needed for full paper).`);
-              }
-
-              return allSelected;
-            })();
-        if (!allSelected.length) return;
+        const allSelected = await pastPaper(getExamPattern(pyqExam), chosen);
+        const title = `${pyqExam} ${pyqYear} · ${chosen.session} · PYQ Practice`;
 
         const reservedSessionId = await reserveSessionOrProceedLocally(
           user.id,
           pyqExam,
           allSelected.length,
-          `${pyqExam} ${pyqYear} - PYQ Mock Test`,
+          title,
           allSelected.map(question => question.id),
         );
 
         const testSession = {
           id: Date.now().toString(),
-          title: `${pyqExam} ${pyqYear} - PYQ Mock Test`,
+          title,
           questions: allSelected,
-          duration: pattern.duration,
+          duration: minutes,
           startTime: new Date().toISOString(),
           examPattern: pyqExam,
           sessionId: reservedSessionId || undefined,
@@ -646,7 +619,7 @@ const TestPage: React.FC = () => {
         const nextMonthlyUsage = UserLimitsService.recordMonthlyTestUsage(user.id);
         setMonthlyTestsUsed(nextMonthlyUsage);
         toast.dismiss();
-        toast.success(`PYQ Mock Test started with ${allSelected.length} questions!`);
+        toast.success(`PYQ practice started with ${allSelected.length} questions!`);
         navigate('/test-attempt', { state: { currentTest: testSession } });
       } catch (error) {
         logger.error('Error starting PYQ test:', error);
@@ -672,52 +645,8 @@ const TestPage: React.FC = () => {
         }
 
         const targetExam = profile?.target_exam || 'JEE';
-        const userGrade = parseGrade(profile?.grade || 12);
-        
-        // Determine which exam pattern to use
-        let examPatternName = targetExam;
-        if (targetExam === 'JEE') examPatternName = 'JEE Mains';
-        const pattern = getExamPattern(examPatternName);
-        
-        const testBatch = await getBatchForStudent(user.id, userGrade, targetExam);
-        logger.info('Full mock test setup', { targetExam, userGrade, batchId: testBatch?.id, pattern: pattern.name });
-        
-        const attemptedIds = await getAttemptedQuestionIds(user.id);
-
-        const allSelected = strictMock(pattern.name)
-          ? await fullPaper(pattern, attemptedIds)
-          : await (async () => {
-              const rawQuestions = await getTestSeriesQuestions({
-                batchId: testBatch?.id || '',
-                examType: examPatternName,
-                grade: userGrade,
-                subjects: pattern.subjects,
-                testDuration: pattern.duration,
-                difficulty: 'Mixed',
-                excludeIds: Array.from(attemptedIds),
-              });
-
-              logger.info('Full mock test questions fetched', {
-                examPatternName,
-                batchId: testBatch?.id || null,
-                questionCount: rawQuestions.length,
-              });
-
-              // Balanced paper: every subject gets its own quota so one subject
-              // (usually Physics, which has the biggest question bank) can't dominate.
-              const freshPool = rawQuestions
-                .filter((question) => !attemptedIds.has(question.id))
-                .sort(() => Math.random() - 0.5);
-
-              const allSelected = orderForNta(pattern.subjects.flatMap(subject =>
-                freshPool.filter(q => normalizeSubjectName(q.subject) === subject).slice(0, pattern.subjectConfig[subject].questionsPerSubject)
-              ), pattern.subjects);
-              return allSelected;
-            })();
-        if (!allSelected.length) throw new PaperShortage('No new questions available.');
-        if (allSelected.length < pattern.totalQuestions) {
-          toast.info(`Only ${allSelected.length} new questions available.`);
-        }
+        const pattern = getExamPattern(targetExam === 'JEE' ? 'JEE Mains' : targetExam);
+        const allSelected = await fullPaper(pattern, await mockHistory(user.id));
 
         const reservedSessionId = await reserveSessionOrProceedLocally(
           user.id,
@@ -725,6 +654,7 @@ const TestPage: React.FC = () => {
           allSelected.length,
           `Full Syllabus Mock Test - ${pattern.name} Pattern`,
           allSelected.map(question => question.id),
+          true,
         );
 
         const testSession = {
@@ -954,13 +884,13 @@ const TestPage: React.FC = () => {
 
   if (testMode === "pyq") {
     return (
-      <div className="mobile-app-shell bg-linear-to-br from-amber-50 via-yellow-50 to-orange-50 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 flex flex-col overflow-hidden">
+      <div className="mobile-app-shell bg-[#e6eeff]    flex flex-col overflow-hidden">
         <Header />
         <div className="flex-1 min-h-0 overflow-y-auto py-4 sm:py-6">
           <div className="container mx-auto px-3 sm:px-4 lg:px-8 max-w-3xl">
             <Button 
               variant="outline"
-              className="mb-4 sm:mb-6 border-2 border-amber-500 text-sm"
+              className="mb-4 sm:mb-6 border-2 border-[#013062] text-sm"
               onClick={() => {
                 setTestMode("");
                 setPyqExam("");
@@ -971,23 +901,23 @@ const TestPage: React.FC = () => {
               Back to Test Selection
             </Button>
 
-            <Card className="border-2 border-amber-200 dark:border-amber-700/60 shadow-lg bg-white dark:bg-slate-900 overflow-hidden">
-              <CardHeader className="bg-linear-to-r from-amber-50 to-yellow-50 dark:from-amber-900/30 dark:to-yellow-900/20 border-b border-amber-200 dark:border-amber-700/50 p-4 sm:p-6">
+            <Card className="border-2 border-[#013062]  shadow-lg bg-white  overflow-hidden">
+              <CardHeader className="bg-[#e6eeff]   border-b border-[#013062]  p-4 sm:p-6">
                 <CardTitle className="text-xl sm:text-3xl font-bold text-foreground flex items-center gap-3">
-                  <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-linear-to-br from-amber-500 to-yellow-600 flex items-center justify-center">
+                  <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-[#013062] flex items-center justify-center">
                     <Calendar className="w-5 h-5 sm:w-6 sm:h-6 text-white" />
                   </div>
                   <span className="text-base sm:text-3xl">PYQ Mock Test Setup</span>
                 </CardTitle>
                 <p className="text-muted-foreground mt-2 flex items-center gap-2 text-xs sm:text-base">
                   
-                  Select exam and year to practice with actual past paper questions
+                  Choose an exam, then a year and session. You can retry past questions.
                 </p>
               </CardHeader>
               <CardContent className="p-4 sm:p-6 space-y-6">
                 <div>
                   <h3 className="text-sm sm:text-lg font-bold mb-3 text-foreground flex items-center gap-2">
-                    <div className="w-6 h-6 sm:w-8 sm:h-8 rounded-lg bg-linear-to-br from-amber-500 to-yellow-600 flex items-center justify-center text-white font-bold text-xs sm:text-sm">
+                    <div className="w-6 h-6 sm:w-8 sm:h-8 rounded-lg bg-[#013062] flex items-center justify-center text-white font-bold text-xs sm:text-sm">
                       1
                     </div>
                     Select Exam
@@ -995,37 +925,55 @@ const TestPage: React.FC = () => {
                   <FilterPills
                     options={["JEE Mains", "JEE Advanced", "NEET", "MH-CET"]}
                     selected={pyqExam}
-                    onSelect={setPyqExam}
+                    onSelect={exam => {
+                      if (exam !== pyqExam && !loading) {
+                        setPapers([]); setPyqExam(exam); setPyqYear(''); setSession('');
+                      }
+                    }}
                   />
                 </div>
 
-                <div>
-                  <h3 className="text-sm sm:text-lg font-bold mb-3 text-foreground flex items-center gap-2">
-                    <div className="w-6 h-6 sm:w-8 sm:h-8 rounded-lg bg-linear-to-br from-yellow-500 to-orange-500 flex items-center justify-center text-white font-bold text-xs sm:text-sm">
-                      2
-                    </div>
-                    Select Year
-                  </h3>
-                  <Select value={pyqYear} onValueChange={setPyqYear}>
-                    <SelectTrigger className="w-full">
-                      <SelectValue placeholder="Select year" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {pyqYears.map((year) => (
-                        <SelectItem key={year} value={year}>{year}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <Button
-                  className="w-full bg-linear-to-r from-amber-500 to-yellow-600 hover:from-amber-500/90 hover:to-yellow-600/90 text-white font-semibold py-3 rounded-xl shadow-md text-sm sm:text-base"
-                  disabled={!pyqExam || !pyqYear || loading || freeTestQuotaPending || freeTestQuotaReached}
-                  onClick={() => startTest("pyq")}
-                >
-                  <Play className="w-4 h-4 mr-2" />
-                  Start {pyqExam} {pyqYear} Mock Test
-                </Button>
+                {pyqExam && archiveStatus === 'loading' && <p role="status">Loading available years…</p>}
+                {pyqExam && archiveStatus === 'failed' && (
+                  <Button variant="outline" onClick={() => setReload(n => n + 1)}>Archive unavailable. Retry</Button>
+                )}
+                {pyqExam && archiveStatus === 'ready' && (papers.length ? <>
+                  <div>
+                    <h3 className="text-sm font-bold mb-2">2. Select year</h3>
+                    <Select disabled={loading} value={pyqYear} onValueChange={year => {
+                      setPyqYear(year);
+                      const options = papers.filter(p => String(p.year) === year);
+                      setSession(options.length === 1 ? options[0].session : '');
+                    }}>
+                      <SelectTrigger aria-label="Select year"><SelectValue placeholder="Select year" /></SelectTrigger>
+                      <SelectContent>
+                        {pyqYears.map(year => <SelectItem key={year} value={year}>
+                          {year} · {papers.filter(p => String(p.year) === year).length} {papers.filter(p => String(p.year) === year).length === 1 ? 'set' : 'sets'}
+                        </SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  {pyqYear && <div>
+                    <h3 className="text-sm font-bold mb-2">3. Select paper or shift</h3>
+                    <Select disabled={loading} value={session} onValueChange={setSession}>
+                      <SelectTrigger aria-label="Select paper or shift"><SelectValue placeholder="Select paper or shift" /></SelectTrigger>
+                      <SelectContent>
+                        {sessions.map(p => <SelectItem key={p.session} value={p.session}>
+                          {p.session} · {p.ids.length} Q
+                        </SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  </div>}
+                  {chosen && <div className="rounded-xl bg-[#e6eeff] text-[#013062] p-4 text-sm">
+                    <strong>{chosen.ids.length} questions · {minutes} min · PYQ practice</strong>
+                    <p className="mt-1">Includes available questions only. Original order and completeness are unverified.
+                      Practice scoring {pyqExam === 'MH-CET' ? 'uses subject marks without penalties' : 'uses +4 / −1 without partial credit'}.</p>
+                  </div>}
+                  <Button className="w-full bg-[#013062] text-white" disabled={!chosen || loading || freeTestQuotaPending || freeTestQuotaReached}
+                    onClick={() => startTest('pyq')}>
+                    <Play className="w-4 h-4 mr-2" /> Start PYQ practice
+                  </Button>
+                </> : <p role="status">No archived questions for this exam yet. Please select another exam.</p>)}
               </CardContent>
             </Card>
           </div>
@@ -1224,6 +1172,7 @@ const TestPage: React.FC = () => {
                     <h3 className="text-base sm:text-lg font-bold mb-1 sm:mb-2 text-foreground">
                       Full Syllabus Mock
                     </h3>
+                    <p className="text-xs mb-2">New questions only. No PYQs or previous mock questions.</p>
                     <div className="space-y-1.5 mb-3 sm:mb-4">
                       <div className="flex items-center justify-center gap-2">
                         <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-orange-100 flex items-center justify-center shrink-0">
@@ -1278,64 +1227,33 @@ const TestPage: React.FC = () => {
               {pyqEnabled && FREE_LIMITS.pyqAccess && (
 
                 <div
-                  className="group relative overflow-hidden rounded-2xl bg-white border-2 border-amber-200 hover:border-amber-400 hover:scale-105 transition-all duration-300 cursor-pointer shadow-lg hover:shadow-xl dark:bg-slate-900 dark:border-slate-700"
+                  className="group relative overflow-hidden rounded-2xl bg-white border-2 border-[#013062] hover:border-[#013062] hover:scale-105 transition-all duration-300 cursor-pointer shadow-lg hover:shadow-xl  "
                   onClick={() => {
                     if (freeTestQuotaPending) return;
                     setTestMode('pyq');
                   }}
                 >
                   <div className="absolute top-3 right-3 sm:top-4 sm:right-4 z-10">
-                    <Badge className="bg-linear-to-r from-amber-500 to-yellow-500 text-white border-0 shadow-md text-xs">
+                    <Badge className="bg-[#013062] text-white border-0 shadow-md text-xs">
                       <Calendar className="w-3 h-3 mr-1" />
-                      {hasProAccess ? '10-year archive' : `${FREE_LIMITS.pyqYears} recent years`}
+                      {hasProAccess ? 'Up to 10 available years' : `${FREE_LIMITS.pyqYears} recent years`}
                     </Badge>
                   </div>
 
                   <div className="p-4 sm:p-6 text-center">
-                    <div className="w-12 h-12 sm:w-16 sm:h-16 bg-linear-to-br from-amber-500 to-yellow-600 rounded-2xl flex items-center justify-center mx-auto mb-3 sm:mb-4 group-hover:scale-110 transition-transform duration-300">
+                    <div className="w-12 h-12 sm:w-16 sm:h-16 bg-[#013062] rounded-2xl flex items-center justify-center mx-auto mb-3 sm:mb-4 group-hover:scale-110 transition-transform duration-300">
                       <Calendar className="w-6 h-6 sm:w-8 sm:h-8 text-white" />
                     </div>
 
                     <h3 className="text-lg sm:text-2xl font-bold mb-2 text-foreground">PYQ Mock Test</h3>
-                    <div className="flex items-center justify-center gap-3 sm:gap-4 mb-4 sm:mb-6">
-                      <div className="flex items-center gap-2">
-                        <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg bg-amber-100 flex items-center justify-center">
-                          <FileText className="w-4 h-4 sm:w-5 sm:h-5 text-amber-600" />
-                        </div>
-                        <div className="text-left">
-                          <div className="text-foreground font-bold text-sm sm:text-base">
-                            {(() => {
-                              const te = profile?.target_exam || 'JEE';
-                              const pn = te === 'JEE' ? 'JEE Mains' : te;
-                              return getExamPattern(pn).totalQuestions;
-                            })()}
-                          </div>
-                          <div className="text-muted-foreground text-xs">Questions</div>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg bg-yellow-100 flex items-center justify-center">
-                          <Clock className="w-4 h-4 sm:w-5 sm:h-5 text-yellow-600" />
-                        </div>
-                        <div className="text-left">
-                          <div className="text-foreground font-bold text-sm sm:text-base">
-                            {(() => {
-                              const te = profile?.target_exam || 'JEE';
-                              const pn = te === 'JEE' ? 'JEE Mains' : te;
-                              return getExamPattern(pn).duration;
-                            })()}
-                          </div>
-                          <div className="text-muted-foreground text-xs">Minutes</div>
-                        </div>
-                      </div>
-                    </div>
+                    <p className="text-sm text-muted-foreground mb-4">Choose a year and paper or shift. Reattempt the same set anytime.</p>
 
-                    <Button className="w-full bg-linear-to-r from-amber-500 to-yellow-600 hover:from-amber-500/90 hover:to-yellow-600/90 text-white font-semibold py-2 sm:py-3 rounded-xl shadow-md transition-all duration-300 text-sm sm:text-base">
+                    <Button className="w-full bg-[#013062] hover:bg-[#013062]/90 text-white font-semibold py-2 sm:py-3 rounded-xl shadow-md transition-all duration-300 text-sm sm:text-base">
                       <Calendar className="w-4 h-4 mr-2" />
-                      Select Exam & Year
+                      Select exam and year
                     </Button>
 
-                    <Badge className="mt-3 sm:mt-4 bg-amber-50 text-amber-700 border-amber-200 text-xs dark:bg-amber-950/30 dark:text-amber-300 dark:border-amber-800/60">Past Year Papers</Badge>
+                    <Badge className="mt-3 sm:mt-4 bg-[#e6eeff] text-[#013062] border-[#013062] text-xs   ">Past questions</Badge>
                   </div>
                 </div>
               )}

@@ -1,26 +1,45 @@
 import { supabase } from '@/integrations/supabase/client';
 import type { ExamPattern } from '@/config/examPatterns';
-import { assembleMock, type Candidate } from './ntaLayout';
+import { assembleMock, PaperShortage } from './ntaLayout';
+import { archive, examNames, freshPool, priorIds, type Entry, type PaperSet } from './paperSelection';
+import { fetchAllPaginated } from '@/utils/supabasePagination';
 
-export async function mockIds(pattern: ExamPattern, excluded: Set<string>, year?: number) {
-  const exams = pattern.name === 'NEET' ? ['NEET'] : ['JEE Main', 'JEE Mains', 'JEE'];
-  const pool: Candidate[] = [];
-  let after: string | undefined;
+async function inventory(pattern: ExamPattern, pyq: boolean) {
+  const pool: Entry[] = [];
+  const exams = [...(examNames[pattern.name] || [])];
+  if (pyq && pattern.name.startsWith('JEE')) exams.push('JEE');
+  let after = '';
   for (;;) {
-    let query = supabase.from('questions_public').select('id,subject,question_type')
-      .in('exam', exams).or('is_active.is.null,is_active.eq.true').order('id').limit(1000);
-    if (year != null) query = query.eq('year', year);
+    let query = supabase.from('questions')
+      .select('id,subject,question_type,exam,is_pyq,pyq_exam,pyq_year,year,pyq_session,content_hash')
+      .eq('is_active',true).eq('is_pyq',pyq).in('exam',exams).order('id').limit(1000);
     if (after) query = query.gt('id', after);
     const { data, error } = await query;
     if (error) throw error;
-    if (!data?.length) break;
-    for (const row of data) {
-      if (row.id && !excluded.has(row.id)) pool.push({ ...row, id: row.id });
-    }
-    const last = data[data.length - 1].id;
+    if (!data?.length) return pool;
+    pool.push(...data);
+    const last = data[data.length-1].id;
     if (!last || last === after) throw new Error('Inventory pagination failed');
     after = last;
   }
+}
+
+export async function pastPapers(pattern: ExamPattern, limit: number) {
+  return archive(await inventory(pattern,true), pattern, limit);
+}
+
+export async function mockHistory(uid: string) {
+  const [attempts, sessions] = await Promise.all([
+    fetchAllPaginated<{question_id:string}>(() => supabase.from('learning_events')
+      .select('question_id').eq('user_id',uid).order('id')),
+    fetchAllPaginated<{question_ids:unknown}>(() => supabase.from('test_sessions')
+      .select('question_ids').eq('user_id',uid).order('id')),
+  ]);
+  return priorIds(attempts,sessions);
+}
+
+export async function mockIds(pattern: ExamPattern, excluded: Set<string>) {
+  const pool = freshPool(await inventory(pattern,false), pattern, excluded);
   for (let i = pool.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [pool[i], pool[j]] = [pool[j], pool[i]];
@@ -43,7 +62,22 @@ export async function loadPaper(ids: string[]) {
   });
 }
 
-export async function fullPaper(pattern: ExamPattern, excluded: Set<string>, year?: number) {
-  const ids = await mockIds(pattern, excluded, year);
-  return assembleMock(await loadPaper(ids), pattern);
+export async function pastPaper(pattern: ExamPattern, set: PaperSet) {
+  if (!set.ids.length) throw new PaperShortage('No questions in this session.');
+  const rows = await loadPaper(set.ids);
+  if (rows.some(q => !q.is_pyq || (q.pyq_year ?? q.year) !== set.year ||
+    ![...examNames[pattern.name], ...(pattern.name.startsWith('JEE') ? ['JEE'] : [])].includes(q.exam || ''))) {
+    throw new PaperShortage('The archive changed. Select the session again.');
+  }
+  return rows;
+}
+
+export async function fullPaper(pattern: ExamPattern, excluded: Set<string>) {
+  const ids = await mockIds(pattern, excluded);
+  const rows = await loadPaper(ids);
+  if (rows.some(q => q.is_pyq !== false || q.pyq_year != null || q.year != null ||
+      excluded.has(q.id) || !examNames[pattern.name].includes(q.exam || ''))) {
+    throw new PaperShortage('The question bank changed. Please retry.');
+  }
+  return assembleMock(rows, pattern);
 }

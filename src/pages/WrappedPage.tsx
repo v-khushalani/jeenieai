@@ -277,10 +277,10 @@ const WrappedPage = () => {
         accent: '#f472b6',
         icon: Star,
         kicker: 'THAT WAS YOU',
-        bigStat: '🧞‍♂️',
+        bigStat: String(data.totalQuestions),
         heading: 'Share your wrapped',
         caption: 'Post it. Tag your rivals. Kickstart the next chapter.',
-        shareOpts: wrap({ heading: `${data.fullName.split(' ')[0]}'s JEEnie Wrapped`, bigStat: `${data.totalQuestions}`, subStat: `questions · ${data.hoursStudied}h · ${data.accuracy}% accuracy · ${data.longestStreak}-day streak`, emoji: '🧞‍♂️' }),
+        shareOpts: wrap({ heading: `${data.fullName.split(' ')[0]}'s JEEnie Wrapped`, bigStat: `${data.totalQuestions}`, subStat: `questions · ${data.hoursStudied}h · ${data.accuracy}% accuracy · ${data.longestStreak}-day streak`, emoji: '🎯' }),
       },
     ];
   }, [data, user, period]);
@@ -506,7 +506,7 @@ const WrappedPage = () => {
         open={shareOpen}
         onOpenChange={setShareOpen}
         opts={shareSlide}
-        shareText="Mera JEEnie Wrapped dekh! 🧞‍♂️"
+        shareText="Mera JEEnie Wrapped dekh!"
         filename={`jeenie-wrapped-${period}.png`}
       />
     </div>

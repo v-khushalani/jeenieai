@@ -88,7 +88,7 @@ serve(async (req) => {
     const authHeader = req.headers.get("Authorization");
     if (!authHeader) {
       return new Response(
-        JSON.stringify({ response: "**Oye!** 🧞‍♂️\n\nPehle login kar, phir baat karte hain! 🔐", suggestions: [], content: "" }),
+        JSON.stringify({ response: "Pehle login kar, phir baat karte hain! 🔐", suggestions: [], content: "" }),
         { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
@@ -102,7 +102,7 @@ serve(async (req) => {
 
     if (authError || !user) {
       return new Response(
-        JSON.stringify({ response: "**Oye!** 🧞‍♂️\n\nSession expire ho gayi! Dobara login kar. 🔄", suggestions: [], content: "" }),
+        JSON.stringify({ response: "Session expire ho gayi! Dobara login kar. 🔄", suggestions: [], content: "" }),
         { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
@@ -194,10 +194,10 @@ serve(async (req) => {
 
       if (queriesUsed >= dailyLimit) {
         const msg = userTier === "pro_plus"
-          ? `**Oye!** 🧞‍♂️\n\nAaj ke doubts khatam ho gaye! 😅 Kal fresh ho ke wapas aa — main ready rahunga! 💪`
+          ? `Aaj ke doubts khatam ho gaye! 😅 Kal fresh ho ke wapas aa — main ready rahunga! 💪`
           : userTier === "pro"
-          ? `**Oye!** 🧞‍♂️\n\nAaj ke doubts khatam! 😅 **Pro+** pe upgrade kar — aur badi limit milegi. 🚀`
-          : `**Oye!** 🧞‍♂️\n\nAaj ke free doubts khatam! 😅\n\n**Pro** ya **Pro+** pe upgrade kar — unlimited learning! 🚀`;
+          ? `Aaj ke doubts khatam! 😅 **Pro+** pe upgrade kar — aur badi limit milegi. 🚀`
+          : `Aaj ke free doubts khatam! 😅\n\n**Pro** ya **Pro+** pe upgrade kar — unlimited learning! 🚀`;
         return new Response(
           JSON.stringify({
             response: msg, suggestions: [], content: "",
@@ -212,10 +212,10 @@ serve(async (req) => {
 
       if (monthlyUsed >= monthlyLimit) {
         const msg = userTier === "free"
-          ? `**Oye!** 🧞‍♂️\n\nIs mahine ka free quota khatam! 😅\n\n**Pro** ya **Pro+** pe upgrade kar. 🚀`
+          ? `Is mahine ka free quota khatam! 😅\n\n**Pro** ya **Pro+** pe upgrade kar. 🚀`
           : userTier === "pro"
-          ? `**Oye!** 🧞‍♂️\n\nIs mahine ka quota khatam! 😅\n\n**Pro+** pe upgrade kar. 🚀`
-          : `**Oye!** 🧞‍♂️\n\nIs mahine ka quota khatam ho gaya! 😅\n\n📅 Next month reset hoga.`;
+          ? `Is mahine ka quota khatam! 😅\n\n**Pro+** pe upgrade kar. 🚀`
+          : `Is mahine ka quota khatam ho gaya! 😅\n\n📅 Next month reset hoga.`;
         return new Response(
           JSON.stringify({
             response: msg, suggestions: [], content: "",
@@ -251,7 +251,7 @@ serve(async (req) => {
     if (!contextPrompt || contextPrompt.length > MAX_INPUT_CHARS) {
       return new Response(
         JSON.stringify({
-          response: `**Oye!** 🧞‍♂️\n\nAbbe yaar, pura chapter hi paste kar diya kya? 😂 Itna lamba doubt mat bhej, break it down — **${MAX_INPUT_CHARS} characters max** hi handle kar paunga.`,
+          response: `Abbe yaar, pura chapter hi paste kar diya kya? 😂 Itna lamba doubt mat bhej, break it down — **${MAX_INPUT_CHARS} characters max** hi handle kar paunga.`,
           suggestions: [], content: "",
         }),
         { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
@@ -266,7 +266,7 @@ serve(async (req) => {
       if (Date.now() - last < DEDUPE_WINDOW_MS) {
         return new Response(
           JSON.stringify({
-            response: "**Oye!** 🧞‍♂️\n\nAbhi-abhi same question puchha tha! 😄 Pehle wala answer scroll kar le — ya thoda alag word use kar.",
+            response: "Abhi-abhi same question puchha tha! 😄 Pehle wala answer scroll kar le — ya thoda alag word use kar.",
             suggestions: [], content: "",
           }),
           { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
