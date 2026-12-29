@@ -77,7 +77,7 @@ const WrappedPage = () => {
         const sinceIso = since.toISOString();
 
         const [attemptsRes, profileRes, testsRes, pointsRes, lbRes] = await Promise.all([
-          supabase.from('question_attempts')
+          supabase.from('learning_events')
             .select('is_correct, time_spent, question_id, created_at')
             .eq('user_id', user.id).gte('created_at', sinceIso).limit(10000),
           supabase.from('profiles').select('longest_streak, total_points, full_name').eq('id', user.id).maybeSingle(),
@@ -277,10 +277,10 @@ const WrappedPage = () => {
         accent: '#f472b6',
         icon: Star,
         kicker: 'THAT WAS YOU',
-        bigStat: '🧞‍♂️',
+        bigStat: String(data.totalQuestions),
         heading: 'Share your wrapped',
         caption: 'Post it. Tag your rivals. Kickstart the next chapter.',
-        shareOpts: wrap({ heading: `${data.fullName.split(' ')[0]}'s JEEnie Wrapped`, bigStat: `${data.totalQuestions}`, subStat: `questions · ${data.hoursStudied}h · ${data.accuracy}% accuracy · ${data.longestStreak}-day streak`, emoji: '🧞‍♂️' }),
+        shareOpts: wrap({ heading: `${data.fullName.split(' ')[0]}'s JEEnie Wrapped`, bigStat: `${data.totalQuestions}`, subStat: `questions · ${data.hoursStudied}h · ${data.accuracy}% accuracy · ${data.longestStreak}-day streak`, emoji: '🎯' }),
       },
     ];
   }, [data, user, period]);
@@ -506,7 +506,7 @@ const WrappedPage = () => {
         open={shareOpen}
         onOpenChange={setShareOpen}
         opts={shareSlide}
-        shareText="Mera JEEnie Wrapped dekh! 🧞‍♂️"
+        shareText="Mera JEEnie Wrapped dekh!"
         filename={`jeenie-wrapped-${period}.png`}
       />
     </div>

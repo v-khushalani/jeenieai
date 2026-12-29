@@ -10,7 +10,7 @@ interface MascotBadgeProps {
   float?: boolean;
 }
 
-/** Small circular JEEnie mascot avatar used across headers, empty states and loaders. */
+/** Small circular JEEnie logo used across headers, empty states and loaders. */
 const MascotBadge: React.FC<MascotBadgeProps> = ({
   mood = 'idle',
   size = 40,
@@ -27,12 +27,12 @@ const MascotBadge: React.FC<MascotBadgeProps> = ({
     )}
     <img
       src={MASCOT[mood]}
-      alt={`${BRAND.name} mascot`}
+      alt={BRAND.name}
       width={size}
       height={size}
       loading="lazy"
       className={cn(
-        'relative h-full w-full object-contain drop-shadow-sm',
+        'relative h-full w-full rounded-full object-contain drop-shadow-sm',
         float && 'animate-float'
       )}
     />

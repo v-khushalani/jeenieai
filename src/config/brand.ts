@@ -1,7 +1,5 @@
 // Single source of truth for JEEnie brand voice + visuals.
-import mascotIdle from '@/assets/jeenie-mascot.png';
-import mascotCheer from '@/assets/jeenie-mascot-cheer.png';
-import mascotThink from '@/assets/jeenie-mascot-think.png';
+export const JEENIE_LOGO = '/logo.png';
 
 export const BRAND = {
   name: 'JEEnie',
@@ -17,9 +15,9 @@ export const BRAND = {
 export type MascotMood = 'idle' | 'cheer' | 'think';
 
 export const MASCOT: Record<MascotMood, string> = {
-  idle: mascotIdle,
-  cheer: mascotCheer,
-  think: mascotThink,
+  idle: JEENIE_LOGO,
+  cheer: JEENIE_LOGO,
+  think: JEENIE_LOGO,
 };
 
 /** Rotating Hinglish lines shown while the app loads. */

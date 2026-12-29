@@ -1,3 +1,4 @@
+import { type ScoreSummary } from '@/lib/examScore';
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -21,6 +22,7 @@ interface TestRecord {
   id: string;
   title: string | null;
   subject: string | null;
+  legacy: boolean;
   score: number | null;
   accuracy: number | null;
   correct_answers: number | null;
@@ -50,7 +52,7 @@ const TestHistoryPage = () => {
     try {
       let query = supabase
         .from('test_sessions')
-        .select('id, title, subject, score, accuracy, correct_answers, total_questions, attempted_questions, time_taken, status, completed_at, created_at, group_test_id', { count: 'exact' })
+        .select('id, title, subject, score, score_summary, accuracy, correct_answers, total_questions, attempted_questions, time_taken, status, completed_at, created_at, group_test_id', { count: 'exact' })
         .eq('user_id', user.id)
         .eq('status', 'completed')
         .order('completed_at', { ascending: false });
@@ -64,7 +66,10 @@ const TestHistoryPage = () => {
       const { data, error, count } = await query;
       if (error) throw error;
 
-      setTests(data || []);
+      setTests((data || []).map(row => {
+        const summary = row.score_summary as unknown as ScoreSummary | null;
+        return { ...row, legacy: !summary, score: summary?.score ?? row.score, accuracy: summary?.accuracy ?? row.accuracy };
+      }));
       setTotalCount(count || 0);
     } catch (err) {
       logger.error('Failed to load test history', err);
@@ -79,16 +84,17 @@ const TestHistoryPage = () => {
 
   // Summary stats from all loaded tests
   const allCompleted = tests.filter(t => t.status === 'completed');
-  const avgScore = allCompleted.length > 0
-    ? Math.round(allCompleted.reduce((s, t) => s + (t.score || 0), 0) / allCompleted.length)
+  const scored = allCompleted.filter(t => !t.legacy);
+  const avgScore = scored.length > 0
+    ? Math.round(scored.reduce((s, t) => s + (t.score || 0), 0) / scored.length)
     : 0;
-  const bestScore = allCompleted.length > 0
-    ? Math.max(...allCompleted.map(t => t.score || 0))
+  const bestScore = scored.length > 0
+    ? Math.max(...scored.map(t => t.score || 0))
     : 0;
   const totalTime = allCompleted.reduce((s, t) => s + (t.time_taken || 0), 0);
 
   // Chart data (reverse to show chronological order)
-  const chartData = [...allCompleted]
+  const chartData = [...scored]
     .reverse()
     .map(t => ({
       date: t.completed_at ? new Date(t.completed_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) : '',
@@ -135,14 +141,14 @@ const TestHistoryPage = () => {
           <Card>
             <CardContent className="p-3 text-center">
               <TrendingUp className="w-5 h-5 mx-auto mb-1 text-green-500" />
-              <div className="text-lg font-bold">{avgScore}%</div>
+              <div className="text-lg font-bold">{scored.length ? avgScore + '%' : '—'}</div>
               <div className="text-xs text-muted-foreground">Avg Score</div>
             </CardContent>
           </Card>
           <Card>
             <CardContent className="p-3 text-center">
               <Target className="w-5 h-5 mx-auto mb-1 text-blue-500" />
-              <div className="text-lg font-bold">{bestScore}%</div>
+              <div className="text-lg font-bold">{scored.length ? bestScore + '%' : '—'}</div>
               <div className="text-xs text-muted-foreground">Best Score</div>
             </CardContent>
           </Card>
@@ -155,6 +161,9 @@ const TestHistoryPage = () => {
           </Card>
         </div>
 
+        {scored.length < allCompleted.length && (
+          <p className="text-xs text-muted-foreground mb-3">Average, best and trend use loaded tests with saved marking details. Legacy scores are shown as originally recorded.</p>
+        )}
         {/* Score Trend Chart */}
         {chartData.length > 1 && (
           <Card className="mb-6">
@@ -175,7 +184,7 @@ const TestHistoryPage = () => {
                     </defs>
                     <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
                     <XAxis dataKey="date" tick={{ fontSize: 10 }} />
-                    <YAxis domain={[0, 100]} tick={{ fontSize: 10 }} />
+                    <YAxis domain={['auto', 100]} tick={{ fontSize: 10 }} />
                     <Tooltip />
                     <Area type="monotone" dataKey="score" stroke="hsl(var(--primary))" fill="url(#scoreGrad)" strokeWidth={2} />
                   </AreaChart>
@@ -244,7 +253,7 @@ const TestHistoryPage = () => {
                     }`}>
                       {test.score || 0}%
                     </div>
-                    <div className="text-[10px] text-muted-foreground">score</div>
+                    <div className="text-[10px] text-muted-foreground">{test.legacy ? 'Legacy score' : 'Score'}</div>
                   </div>
                 </div>
               </CardContent>

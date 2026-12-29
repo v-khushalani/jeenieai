@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Loader2, RefreshCw, Save, Sparkle, Trash2 } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Loader2, RefreshCw, Save, Trash2 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -9,7 +9,6 @@ import { Card } from '@/components/ui/card';
 import { useToast } from '@/hooks/use-toast';
 import { QuestionLivePreview } from '@/components/admin/QuestionLivePreview';
 
-const REPAIR_TOKEN = 'qa-repair-latex-2026-jeenie';
 
 interface DamagedQuestion {
   id: string;
@@ -45,7 +44,6 @@ const QuestionHealthManager: React.FC = () => {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draft, setDraft] = useState<DamagedQuestion | null>(null);
   const [saving, setSaving] = useState(false);
-  const [aiBusy, setAiBusy] = useState(false);
 
   const loadCounts = useCallback(async () => {
     const [d, n] = await Promise.all([
@@ -151,29 +149,6 @@ const QuestionHealthManager: React.FC = () => {
     await Promise.all([load(), loadCounts()]);
   };
 
-  const runAiBatch = async () => {
-    setAiBusy(true);
-    try {
-      const url = `https://${import.meta.env.VITE_SUPABASE_PROJECT_ID}.supabase.co/functions/v1/repair-question-latex`;
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-setup-token': REPAIR_TOKEN,
-          apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string,
-        },
-        body: JSON.stringify({ limit: 40 }),
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json?.error ?? 'AI repair failed');
-      toast({ title: 'AI repair run complete', description: `${json.repaired ?? 0} questions rewritten.` });
-      await Promise.all([load(), loadCounts()]);
-    } catch (e: any) {
-      toast({ title: 'AI repair failed', description: e?.message ?? 'Try again', variant: 'destructive' });
-    } finally {
-      setAiBusy(false);
-    }
-  };
 
   return (
     <div className="space-y-4">
@@ -206,10 +181,7 @@ const QuestionHealthManager: React.FC = () => {
         <Button variant="outline" size="sm" onClick={() => { void load(); void loadCounts(); }}>
           <RefreshCw className="w-4 h-4 mr-2" /> Refresh
         </Button>
-        <Button size="sm" onClick={runAiBatch} disabled={aiBusy} className="ml-auto">
-          {aiBusy ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Sparkle className="w-4 h-4 mr-2" />}
-          AI repair next 40
-        </Button>
+        <span className="ml-auto text-xs text-muted-foreground">Automatic repair paused. Review each change before saving.</span>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-[280px_1fr_1fr] gap-4">

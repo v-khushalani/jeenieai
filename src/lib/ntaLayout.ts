@@ -46,23 +46,41 @@ export function ntaStatus(a?: { selectedOption?: string; isMarkedForReview?: boo
   return a.selectedOption ? 'answered' : 'not-answered';
 }
 
-/**
- * Pick an NTA paper: per subject `perSubject` questions, of which up to
- * `numericalPerSubject` are numerical (JEE Main: 20 MCQ + 5 numerical).
- * Shortfalls are filled from the other type so the paper keeps its size.
- */
-export function pickNtaPaper<T extends QLike>(
-  pool: T[], subjects: string[], perSubject: number, numericalPerSubject: number,
-): T[] {
-  const out: T[] = [];
-  for (const subject of subjects) {
-    const mine = pool.filter((q) => normalizeSubjectName(q.subject) === normalizeSubjectName(subject));
-    const nums = mine.filter((q) => isNumericalType(q.question_type));
-    const mcqs = mine.filter((q) => !isNumericalType(q.question_type));
-    const n = nums.slice(0, numericalPerSubject);
-    const m = mcqs.slice(0, perSubject - n.length);
-    const extra = nums.slice(n.length, n.length + (perSubject - n.length - m.length));
-    out.push(...m, ...n, ...extra);
+export interface Candidate extends QLike { id: string }
+export const strictMock = (name: string) => name === 'NEET' || name === 'JEE Mains';
+
+export function assembleMock<T extends Candidate>(pool: T[], pattern: import('@/config/examPatterns').ExamPattern) {
+  const seen = new Set<string>();
+  const buckets = new Map<string, T[]>();
+  const missing: string[] = [];
+  for (const q of pool) {
+    const subject = normalizeSubjectName(q.subject);
+    if (!subject || !q.id || seen.has(q.id)) continue;
+    const type = q.question_type?.trim().toLowerCase();
+    // Legacy single-choice rows can have a null type.
+    const section = isNumericalType(type) ? 'numerical'
+      : !type || ['single_correct', 'mcq', 'single_choice'].includes(type) ? 'MCQ' : null;
+    if (!section) continue;
+    seen.add(q.id);
+    const key = subject + ' ' + section;
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key)!.push(q);
   }
-  return orderForNta(out, subjects);
+  const questions: T[] = [];
+  for (const subject of pattern.subjects) {
+    const total = pattern.subjectConfig[subject].questionsPerSubject;
+    const numeric = pattern.name === 'JEE Mains' ? 5 : 0;
+    for (const [kind, count] of [['MCQ', total - numeric], ['numerical', numeric]] as const) {
+      const key = subject + ' ' + kind;
+      const chosen = (buckets.get(key) || []).slice(0, count);
+      if (chosen.length < count) missing.push(key + ' ' + chosen.length + '/' + count);
+      questions.push(...chosen);
+    }
+  }
+  if (missing.length || questions.length !== pattern.totalQuestions) {
+    throw new PaperShortage('Full paper unavailable. ' + missing.join(', ') + '. Try a chapter test instead.');
+  }
+  return questions;
 }
+
+export class PaperShortage extends Error {}

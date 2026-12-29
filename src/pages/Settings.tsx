@@ -416,7 +416,7 @@ const Settings = () => {
       // Fetch all user data
       const [profileRes, attemptsRes, sessionsRes] = await Promise.all([
         supabase.from('my_profile' as any).select('*').maybeSingle(),
-        supabase.from('question_attempts').select('*').eq('user_id', user.id),
+        supabase.from('learning_events').select('*').eq('user_id', user.id),
         supabase.from('test_sessions').select('*').eq('user_id', user.id)
       ]);
 

@@ -1,3 +1,4 @@
+import { type ScoreSummary } from '@/lib/examScore';
 import { useState, useEffect, useCallback } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -17,6 +18,7 @@ interface LeaderboardEntry {
   full_name: string;
   avatar_url: string | null;
   score: number;
+  marks: string;
   total_questions: number;
   correct_answers: number;
   accuracy: number;
@@ -62,7 +64,7 @@ const GroupTestLeaderboard = () => {
       // Get all test sessions for this group test
       const { data: sessions, error: sessError } = await supabase
         .from("test_sessions")
-        .select("user_id, score, total_questions, correct_answers, accuracy, time_taken, completed_at")
+        .select("user_id, score, score_summary, total_questions, correct_answers, accuracy, time_taken, completed_at")
         .eq("group_test_id", groupTest.id)
         .eq("status", "completed")
         .order("score", { ascending: false })
@@ -86,21 +88,23 @@ const GroupTestLeaderboard = () => {
       const profileMap = new Map(profiles?.map((p) => [p.id, p]) || []);
 
       const leaderboard: LeaderboardEntry[] = sessions.map((s) => {
+        const summary = s.score_summary as unknown as ScoreSummary | null;
         const profile = profileMap.get(s.user_id);
         return {
           user_id: s.user_id,
           full_name: profile?.full_name || "Student",
           avatar_url: profile?.avatar_url || null,
-          score: s.score || 0,
+          score: summary?.score ?? s.score ?? 0,
+          marks: summary ? `${summary.earned}/${summary.maximum}` : `${s.score ?? '—'}% (legacy)`,
           total_questions: s.total_questions || 0,
           correct_answers: s.correct_answers || 0,
-          accuracy: s.accuracy || 0,
+          accuracy: summary?.accuracy ?? s.accuracy ?? 0,
           time_taken: s.time_taken || 0,
           completed_at: s.completed_at || "",
         };
       });
 
-      setEntries(leaderboard);
+      setEntries(leaderboard.sort((a,b) => b.score - a.score || a.time_taken - b.time_taken));
     } catch (err) {
       logger.error("Failed to fetch leaderboard:", err);
       toast.error("Failed to load leaderboard");
@@ -157,7 +161,7 @@ const GroupTestLeaderboard = () => {
   const handleWhatsAppShare = () => {
     const msg = `*Group Test Leaderboard*\n\n*${testTitle}*\n\n${entries
       .slice(0, 5)
-      .map((e, i) => `${getRankBadge(i)} ${e.full_name} -- ${e.correct_answers * 4}/${e.total_questions * 4} (${e.accuracy.toFixed(0)}%)`)
+      .map((e, i) => `${getRankBadge(i)} ${e.full_name} -- ${e.marks} (${e.accuracy}% accuracy)`)
       .join("\n")}\n\nJoin: ${APP_URL}/group-test/join?code=${testCode}`;
     window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(msg)}`, "_blank");
   };
@@ -264,7 +268,7 @@ const GroupTestLeaderboard = () => {
                           <div className="flex items-center gap-3 text-xs text-muted-foreground mt-0.5">
                             <span className="flex items-center gap-1">
                               <Target className="w-3 h-3" />
-                              {entry.accuracy.toFixed(0)}%
+                              {entry.accuracy}%
                             </span>
                             <span className="flex items-center gap-1">
                               <Clock className="w-3 h-3" />
@@ -276,8 +280,7 @@ const GroupTestLeaderboard = () => {
                         {/* Score */}
                         <div className="text-right shrink-0">
                           <div className="font-bold text-lg text-primary">
-                            {entry.correct_answers * 4 - (entry.total_questions - entry.correct_answers - (entry.total_questions - (entry.correct_answers + (entry.total_questions - entry.correct_answers)))) > 0 ? "+" : ""}
-                            {entry.correct_answers * 4}
+                            {entry.marks}
                           </div>
                           <div className="text-xs text-muted-foreground">
                             {entry.correct_answers}/{entry.total_questions}

@@ -1955,6 +1955,34 @@ export type Database = {
         }
         Relationships: []
       }
+      learning_events: {
+        Row: {
+          id: number
+          event_id: string
+          user_id: string
+          question_id: string
+          mode: string
+          created_at: string
+          is_correct: boolean | null
+          time_spent: number | null
+          test_session_id: string | null
+          selected_option: string | null
+          selected_options: string[] | null
+          track: string | null
+          scope: string | null
+          ladder: Json | null
+          task: string | null
+        }
+        Insert: never
+        Update: never
+        Relationships: [{
+          foreignKeyName: "learning_events_question_id_fkey"
+          columns: ["question_id"]
+          isOneToOne: false
+          referencedRelation: "questions"
+          referencedColumns: ["id"]
+        }]
+      }
       question_attempts: {
         Row: {
           attempted_at: string | null
@@ -2946,6 +2974,7 @@ export type Database = {
           id: string
           question_ids: Json | null
           score: number | null
+          score_summary: Json | null
           started_at: string | null
           status: string | null
           subject: string | null
@@ -2969,6 +2998,7 @@ export type Database = {
           id?: string
           question_ids?: Json | null
           score?: number | null
+          score_summary?: Json | null
           started_at?: string | null
           status?: string | null
           subject?: string | null
@@ -2991,6 +3021,7 @@ export type Database = {
           id?: string
           question_ids?: Json | null
           score?: number | null
+          score_summary?: Json | null
           started_at?: string | null
           status?: string | null
           subject?: string | null
@@ -3983,6 +4014,7 @@ export type Database = {
           xp: number
         }[]
       }
+      record_learning_attempt: { Args: { p: Json }; Returns: boolean }
       get_my_practice_summary: {
         Args: Record<PropertyKey, never>
         Returns: Json

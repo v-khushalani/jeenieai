@@ -1,3 +1,4 @@
+import { loadPaper } from '@/lib/mockInventory';
 import React, { useState, useEffect } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -229,24 +230,8 @@ const JoinGroupTestPage = () => {
       // Fetch full question data using question_ids (excluding inactive/reported questions)
       const questionIds = groupTest.question_ids;
       
-      const { data: questions, error } = await supabase
-        .from("questions_public")
-        .select("*")
-        .in("id", questionIds)
-        .or('is_active.is.null,is_active.eq.true');
-
-      if (error) throw error;
-
-      if (!questions || questions.length === 0) {
-        toast.error("Questions no longer available for this test");
-        setJoining(false);
-        return;
-      }
-
-      // Preserve original order from question_ids
-      const orderedQuestions = questionIds
-        .map((id) => questions.find((q) => q.id === id))
-        .filter(Boolean);
+      const orderedQuestions = await loadPaper(questionIds);
+      if (!orderedQuestions.length) throw new Error('Empty group paper');
 
       const reservation = await testsAPI.reserveTestSessionLegacy(
           user.id,

@@ -1,3 +1,5 @@
+import { snapshot, examScore } from '@/lib/examScore';
+import { evaluateTest, validationClient } from '@/lib/testEvaluation';
 import React, { useState, useEffect } from "react";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
 import LoadingScreen from '@/components/ui/LoadingScreen';
@@ -37,6 +39,7 @@ import { useFeatureFlag } from '@/contexts/FeatureFlagContext';
 import 'katex/dist/katex.min.css';
 
 interface Question {
+  subject?: string | null;
   id: string;
   question: string;
   question_text?: string | null;
@@ -84,6 +87,9 @@ interface UserAnswer {
   isMarkedForReview: boolean;
 }
 
+const draftKey = (userId: string, session: TestSession) =>
+  `test-draft:${userId}:${session.sessionId || session.id}:${session.startTime}`;
+
 const LOCAL_TEST_HISTORY_KEY = 'local_test_history_v1';
 
 const normalizeTestSession = (session: TestSession): TestSession => ({
@@ -104,6 +110,9 @@ const TestAttemptPage = () => {
   const [questionStartTime, setQuestionStartTime] = useState(Date.now());
   const [showExitDialog, setShowExitDialog] = useState(false);
   const [testSubmitted, setTestSubmitted] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [storageWarning, setStorageWarning] = useState(false);
+  const submitting = React.useRef(false);
   const [showSubmitConfirm, setShowSubmitConfirm] = useState(false);
   const [showMobilePalette, setShowMobilePalette] = useState(false);
   const reportsEnabled = useFeatureFlag('question_reports');
@@ -115,7 +124,7 @@ const TestAttemptPage = () => {
 
   // ── Test Strictness: prevent back navigation & tab close ──
   useEffect(() => {
-    if (testSubmitted) return;
+    if (testSubmitted && !storageWarning) return;
 
     // Warn on tab close / refresh
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
@@ -140,7 +149,7 @@ const TestAttemptPage = () => {
       window.removeEventListener('beforeunload', handleBeforeUnload);
       window.removeEventListener('popstate', handlePopState);
     };
-  }, [testSubmitted]);
+  }, [testSubmitted, storageWarning]);
 
   useEffect(() => {
     if (!isAuthenticated) {
@@ -149,138 +158,65 @@ const TestAttemptPage = () => {
       return;
     }
 
-    const locationTest = (location.state as { currentTest?: TestSession } | null)?.currentTest;
-    if (locationTest) {
-      const hydrateFromSession = async () => {
-        try {
-          const canonicalSession = locationTest.sessionId
-            ? await testsAPI.getTestSession(locationTest.sessionId)
-            : null;
-
-          const resolvedSession = canonicalSession?.data?.session
-            ? normalizeTestSession({
-                ...locationTest,
-                ...canonicalSession.data.session,
-                questions: canonicalSession.data.questions?.length ? canonicalSession.data.questions : locationTest.questions,
-              })
-            : normalizeTestSession(locationTest);
-
-          const resolvedQuestions = resolvedSession.questions || [];
-          if (resolvedQuestions.length === 0) {
-            throw new Error('No questions returned from database');
-          }
-
-          try {
-            safeLocalStorage.setItem('currentTest', JSON.stringify(resolvedSession));
-          } catch {
-            // Ignore persistence failures; router state is enough to start.
-          }
-
-          setTestSession(resolvedSession);
-
-          const startTime = new Date(resolvedSession.startTime).getTime();
-          const elapsed = Math.floor((Date.now() - startTime) / 1000);
-          const remaining = Math.max(0, resolvedSession.duration * 60 - elapsed);
-          setTimeRemaining(remaining);
-
-          if (remaining === 0) {
-            setTestSubmitted(true);
-            toast.info("Test time expired. Auto-submitting...");
-            setTimeout(() => submitRef.current?.(), 0);
-          }
-
-          setQuestionStartTime(Date.now());
-        } catch (error) {
-          logger.error('Failed to hydrate test session from database', error);
-          try {
-            safeLocalStorage.setItem('currentTest', JSON.stringify(locationTest));
-          } catch {
-            // Ignore persistence failures; router state is enough to start.
-          }
-          setTestSession(normalizeTestSession(locationTest));
-
-          const startTime = new Date(locationTest.startTime).getTime();
-          const elapsed = Math.floor((Date.now() - startTime) / 1000);
-          const remaining = Math.max(0, locationTest.duration * 60 - elapsed);
-          setTimeRemaining(remaining);
-          setQuestionStartTime(Date.now());
-        }
-      };
-
-      void hydrateFromSession();
-      return;
-    }
-
-    const savedTest = safeLocalStorage.getItem("currentTest");
-    if (savedTest) {
-      try {
-        const testData: TestSession = normalizeTestSession(JSON.parse(savedTest));
-
-        const hydrateFromSession = async () => {
-          const canonicalSession = testData.sessionId
-            ? await testsAPI.getTestSession(testData.sessionId)
-            : null;
-
-          const resolvedSession = canonicalSession?.data?.session
-            ? normalizeTestSession({
-                ...testData,
-                ...canonicalSession.data.session,
-                questions: canonicalSession.data.questions?.length ? canonicalSession.data.questions : testData.questions,
-              })
-            : testData;
-
-          if (!resolvedSession.questions || resolvedSession.questions.length === 0) {
-            throw new Error('No questions returned from database');
-          }
-
-          setTestSession(resolvedSession);
-
-          const startTime = new Date(resolvedSession.startTime).getTime();
-        const elapsed = Math.floor((Date.now() - startTime) / 1000);
-          const remaining = Math.max(0, resolvedSession.duration * 60 - elapsed);
-        setTimeRemaining(remaining);
-
-        // If time has already expired, auto-submit immediately
-        if (remaining === 0) {
-          setTestSubmitted(true);
-          toast.info("Test time expired. Auto-submitting...");
-          // Defer submission to next tick so state is set
-          setTimeout(() => submitRef.current?.(), 0);
-        }
-
-          setQuestionStartTime(Date.now());
-        };
-
-        void hydrateFromSession();
-      } catch (e) {
-        logger.error('Failed to parse saved test data:', e);
-        safeLocalStorage.removeItem('currentTest');
-        toast.error("Test data was corrupted. Please start a new test.");
-        navigate("/tests");
+    if (!user?.id) return;
+    try {
+      const routed = (location.state as { currentTest?: TestSession } | null)?.currentTest;
+      const session = routed || JSON.parse(safeLocalStorage.getItem('currentTest') || 'null');
+      if (!session?.questions?.length || (session.ownerId && session.ownerId !== user.id)) {
+        throw Error('No active paper');
       }
-    } else {
-      toast.error("No test session found");
-      navigate("/tests");
+      // Preserve the exact ordered paper and duration that were reserved, even offline.
+      const paper = normalizeTestSession({ ...session, ownerId: user.id });
+      const end = Date.parse(paper.startTime) + paper.duration * 60000;
+      if (!Number.isFinite(end)) throw Error('Invalid test deadline');
+      const saved = JSON.parse(safeLocalStorage.getItem(draftKey(user.id, paper)) || 'null');
+      if (saved?.completed) {
+        navigate('/tests', { replace: true });
+        return;
+      }
+      setStorageWarning(!safeLocalStorage.setItem('currentTest', JSON.stringify(paper)));
+      setUserAnswers(saved?.answers ?? {});
+      setPending(!!saved?.locked);
+      setTestSubmitted(!!saved?.locked);
+      setTimeRemaining(Math.max(0, Math.ceil((end - Date.now()) / 1000)));
+      setTestSession(paper);
+      setQuestionStartTime(Date.now());
+    } catch (error) {
+      logger.error('Could not resume test', error);
+      toast.error('Cannot restore this paper. No score was submitted.');
+      navigate('/tests');
     }
-  }, [location.state, testId, isAuthenticated, navigate]);
+  }, [location.state, testId, isAuthenticated, user?.id, navigate]);
 
   useEffect(() => {
-    if (timeRemaining > 0 && !testSubmitted) {
-      const timer = setInterval(() => {
-        setTimeRemaining((prev) => {
-          if (prev <= 1) {
-            // Use ref to call latest version of submit (no stale closure)
-            submitRef.current?.();
-            return 0;
-          }
-          return prev - 1;
-        });
-      }, 1000);
-
-      return () => clearInterval(timer);
+    if (!testSession || !user?.id || testSubmitted || submitting.current) return;
+    if (!safeLocalStorage.setItem(draftKey(user.id, testSession), JSON.stringify({ answers: userAnswers }))) {
+      setStorageWarning(true);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [timeRemaining > 0, testSubmitted]);
+  }, [testSession, user?.id, testSubmitted, userAnswers]);
+
+  useEffect(() => {
+    if (!testSession || testSubmitted || !user?.id) return;
+    const end = Date.parse(testSession.startTime) + testSession.duration * 60000;
+    const tick = () => {
+      const left = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+      setTimeRemaining(left);
+      if (!left) {
+        window.clearInterval(timer);
+        submitRef.current?.();
+      }
+    };
+    const timer = window.setInterval(tick, 1000);
+    tick();
+    return () => window.clearInterval(timer);
+  }, [testSession, testSubmitted, user?.id]);
+
+  useEffect(() => {
+    if (!pending) return;
+    const retry = () => submitRef.current?.();
+    window.addEventListener('online', retry);
+    return () => window.removeEventListener('online', retry);
+  }, [pending]);
 
   const formatTime = (seconds: number) => {
     const hours = Math.floor(seconds / 3600);
@@ -385,79 +321,48 @@ const TestAttemptPage = () => {
   };
 
   const handleSubmitTest = async () => {
-    if (!testSession || !user) return;
+    if (!testSession || !user || submitting.current) return;
+    submitting.current = true;
+    setPending(false);
     setShowSubmitConfirm(false);
-
-
+    setShowExitDialog(false);
+    setTestSubmitted(true);
+    const key = draftKey(user.id, testSession);
+    if (!safeLocalStorage.setItem(key, JSON.stringify({ answers: userAnswers, locked: true }))) {
+      setStorageWarning(true);
+    }
     try {
-      setTestSubmitted(true);
+      const timeout = (ms: number) => {
+        if (typeof AbortSignal.timeout === 'function') return AbortSignal.timeout(ms);
+        const controller = new AbortController();
+        window.setTimeout(() => controller.abort(), ms);
+        return controller.signal;
+      };
+      const validate = validationClient(
+        async answers => supabase.rpc('validate_test_batch' as never, { p_answers: answers } as never)
+          .abortSignal(timeout(30000)),
+        async answer => supabase.rpc('validate_practice_answer', answer)
+          .abortSignal(timeout(15000)),
+      );
+      const results = await evaluateTest(testSession.questions, userAnswers, validate);
+      const answered = results.filter(r => r.selectedOption);
+      const correctAnswers = answered.filter(r => r.isCorrect).length;
+      const totalAnswered = answered.length;
+      const totalTimeSpent = answered.reduce((total, r) => total + r.timeSpent, 0);
 
-      let correctAnswers = 0;
-      let totalAnswered = 0;
-      let totalTimeSpent = 0;
-
-      const results = [];
-      
-      for (const question of testSession.questions) {
-        const userAnswer = userAnswers[question.id];
-        
-        let isCorrect = false;
-        let correctOption = '';
-        
-        if (userAnswer?.selectedOption) {
-          totalAnswered++;
-          totalTimeSpent += userAnswer.timeSpent;
-
-          try {
-            const sel = userAnswer.selectedOption;
-            let rpcArgs: { p_question_id: string; p_selected_options: string[] | null; p_numerical_answer: number | null };
-            if (isNumericalSel(sel)) {
-              const v = parseFloat(sel.slice(4));
-              rpcArgs = { p_question_id: question.id, p_selected_options: null, p_numerical_answer: Number.isFinite(v) ? v : null };
-            } else {
-              const letters = sel.split(',').map(s => s.trim()).filter(Boolean);
-              rpcArgs = { p_question_id: question.id, p_selected_options: letters, p_numerical_answer: null };
-            }
-            const { data: rpcData } = await supabase.rpc('validate_practice_answer', rpcArgs);
-
-            if (rpcData && typeof rpcData === 'object') {
-              const rpcResult = rpcData as { is_correct: boolean; correct_option?: string; correct_options?: string[]; numerical_answer?: number; explanation?: string };
-              isCorrect = rpcResult.is_correct;
-              correctOption = rpcResult.numerical_answer != null
-                ? String(rpcResult.numerical_answer)
-                : (rpcResult.correct_options && rpcResult.correct_options.length > 0
-                    ? rpcResult.correct_options.join(',')
-                    : (rpcResult.correct_option || ''));
-            }
-
-            if (isCorrect) correctAnswers++;
-          } catch (validationError) {
-            logger.error('Error validating answer:', validationError);
-          }
-        }
-
-        results.push({
-          questionId: question.id,
-          subject: (question as any).subject || null,
-          selectedOption: userAnswer?.selectedOption || "",
-          correctOption: correctOption,
-          isCorrect,
-          timeSpent: userAnswer?.timeSpent || 0,
-          isMarkedForReview: userAnswer?.isMarkedForReview || false,
-        });
-      }
-
-      const percentage = totalAnswered > 0 ? (correctAnswers / totalAnswered) * 100 : 0;
+      const paper = snapshot(results, testSession.examPattern, testSession.plannerTaskId);
+      const summary = examScore(paper.rows, paper.exam);
+      const percentage = summary.accuracy;
+      let syncPending = false;
       let persistedSessionId: string | null = null;
-      let attemptInserts: Array<{
-        user_id: string;
-        question_id: string;
-        selected_option: string;
-        is_correct: boolean;
-        time_spent: number;
-        test_session_id: string | null;
-        mode: string;
-      }> = [];
+      // Build the retry payload before either cloud write can fail.
+      const attempts = answered.map(r => ({
+        user_id: user.id,
+        question_id: r.questionId,
+        selected_option: r.selectedOption,
+        is_correct: r.isCorrect,
+        time_spent: r.timeSpent,
+      }));
 
       const appendLocalHistory = () => {
         try {
@@ -465,8 +370,8 @@ const TestAttemptPage = () => {
             id: `local-${Date.now()}`,
             title: testSession.title || 'Mock Test',
             status: 'completed',
-            score: Math.round(percentage),
-            accuracy: Math.round(percentage),
+            score: summary.score,
+            accuracy: summary.accuracy,
             correct_answers: correctAnswers,
             total_questions: testSession.questions.length,
             time_taken: totalTimeSpent,
@@ -476,11 +381,11 @@ const TestAttemptPage = () => {
             created_at: new Date().toISOString(),
           };
 
-          const existingRaw = safeLocalStorage.getItem(LOCAL_TEST_HISTORY_KEY);
+          const existingRaw = safeLocalStorage.getItem(LOCAL_TEST_HISTORY_KEY + user.id);
           const existing = existingRaw ? JSON.parse(existingRaw) : [];
           const list = Array.isArray(existing) ? existing : [];
           const merged = [historyEntry, ...list].slice(0, 30);
-          safeLocalStorage.setItem(LOCAL_TEST_HISTORY_KEY, JSON.stringify(merged));
+          safeLocalStorage.setItem(LOCAL_TEST_HISTORY_KEY + user.id, JSON.stringify(merged));
         } catch (historyError) {
           logger.error('Failed to persist local test history:', historyError);
         }
@@ -497,7 +402,7 @@ const TestAttemptPage = () => {
           totalTimeSpent,
           totalAnswered,
           testSession.groupTestId || undefined,
-          currentSessionId || undefined
+          currentSessionId || undefined, paper
         );
 
         if (sessionResult.error || !sessionResult.data?.id) {
@@ -506,18 +411,9 @@ const TestAttemptPage = () => {
 
         persistedSessionId = sessionResult.data.id;
 
-        // Save individual test_attempts so questions aren't repeated
-        attemptInserts = results
-          .filter(r => r.selectedOption)
-          .map(r => ({
-            user_id: user.id,
-            question_id: r.questionId,
-            selected_option: r.selectedOption,
-            is_correct: r.isCorrect,
-            time_spent: r.timeSpent,
-            test_session_id: persistedSessionId,
-            mode: 'test',
-          }));
+        const attemptInserts = attempts.map(row => ({
+          ...row, test_session_id: persistedSessionId, mode: 'test',
+        }));
 
         if (attemptInserts.length > 0) {
           // Upsert with ignoreDuplicates so a race / retry never breaks the batch.
@@ -533,7 +429,7 @@ const TestAttemptPage = () => {
         logger.info('Test results saved to database');
       } catch (dbError) {
         logger.error("Database save error:", dbError);
-        testsAPI.queuePendingTestSync({
+        const queued = testsAPI.queuePendingTestSync({
           userId: user.id,
           subject: formatSubjectDisplay(testSession.subject, testSession.title),
           totalQuestions: testSession.questions.length,
@@ -542,17 +438,18 @@ const TestAttemptPage = () => {
           attemptedQuestions: totalAnswered,
           groupTestId: testSession.groupTestId || undefined,
           sessionId: persistedSessionId || testSession.sessionId || null,
-          attempts: attemptInserts,
+          attempts, paper,
         });
+        if (!queued) throw dbError;
         appendLocalHistory();
+        syncPending = true;
         toast.error("Cloud save failed. Result is stored locally and visible in Tests history.");
       }
 
-      safeLocalStorage.removeItem("currentTest");
-
-      safeLocalStorage.setItem(
+      const savedResults = safeLocalStorage.setItem(
         "testResults",
         JSON.stringify({
+          scoreSummary: summary,
           testTitle: testSession.title,
           totalQuestions: testSession.questions.length,
           answeredQuestions: totalAnswered,
@@ -568,15 +465,19 @@ const TestAttemptPage = () => {
         })
       );
 
+      if (!savedResults && !persistedSessionId) throw Error('Could not save result');
+      safeLocalStorage.setItem(key, JSON.stringify({ completed: true }));
+      safeLocalStorage.removeItem("currentTest");
+      if (!savedResults) safeLocalStorage.removeItem('testResults');
       if (testSession.plannerTaskId) writeEvidence(user.id, testSession.plannerTaskId, { questionIds: [], reviewed: true });
       invalidatePlannerCache(user.id);
-      toast.success("Test submitted successfully!");
+      if (!syncPending) toast.success("Test submitted successfully!");
       navigate(persistedSessionId ? `/test-results/${persistedSessionId}` : "/test-results");
 
     } catch (error) {
       logger.error("Test submission failed:", error);
-      toast.error("Failed to submit test. Please check your internet connection and try again.");
-      setTestSubmitted(false);
+      submitting.current = false;
+      setPending(true);
     }
   };
   
@@ -610,6 +511,19 @@ const TestAttemptPage = () => {
     return <LoadingScreen pageName="Test" message="Loading your test..." />;
   }
 
+  if (testSubmitted) {
+    return (
+      <main className="min-h-dvh grid place-items-center p-6 bg-background text-foreground">
+        <div className="max-w-md space-y-4 text-center" role="status">
+          <h1 className="text-xl font-semibold">{pending ? 'Evaluation pending' : 'Checking your answers…'}</h1>
+          <p>{pending ? 'We could not finish checking or saving your submission. No provisional score has been assigned. Retry when connected. If this continues, contact support.' : 'Please keep this tab open.'}</p>
+          <p>{storageWarning ? 'Device storage unavailable. Keep this tab open to preserve answers.' : 'Your answers are locked and saved on this device.'}</p>
+          {pending && <Button onClick={handleSubmitTest}>Retry evaluation</Button>}
+        </div>
+      </main>
+    );
+  }
+
   const currentQuestion = testSession.questions[currentQuestionIndex];
   
   // Guard against empty questions array
@@ -637,6 +551,7 @@ const TestAttemptPage = () => {
 
   return (
     <div className="h-dvh overflow-hidden bg-linear-to-br from-blue-50 via-indigo-50 to-purple-50 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 flex flex-col">
+      {storageWarning && <p role="alert">Storage unavailable. Keep this tab open to preserve your answers.</p>}
       {/* Header */}
       <div className="bg-white shadow-md border-b p-3 sm:p-4 shrink-0 dark:bg-slate-900 dark:border-slate-700">
         <div className="container mx-auto flex items-center justify-between">
@@ -745,7 +660,7 @@ const TestAttemptPage = () => {
                     const qType = currentQuestion.question_type || 'single_correct';
 
                     // Numerical input
-                    if (qType === 'numerical_int' || qType === 'numerical_decimal') {
+                    if (qType === 'numerical_int' || qType === 'numerical_decimal' || qType === 'numerical') {
                       const stored = userAnswer?.selectedOption || '';
                       const numVal = isNumericalSel(stored) ? stored.slice(4) : '';
                       return (
