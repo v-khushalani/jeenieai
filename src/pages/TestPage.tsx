@@ -88,6 +88,15 @@ const TestPage: React.FC = () => {
   const pyqYears = [...new Set(papers.map(p => String(p.year)))];
   const sessions = papers.filter(p => String(p.year) === pyqYear);
   const chosen = sessions.find(p => p.session === session);
+  // Counts checked against the last numbered question in the official PDFs.
+  // Matching a count alone does not establish original order or marking.
+  const sourcePapers: Record<string, string> = {
+    '2007 Paper 1': '2007_1.pdf',
+    '2007 Paper 2': '2007_2.pdf',
+    '2008 Paper 2': '2008_2.pdf',
+  };
+  const sourcePaper = pyqExam === 'JEE Advanced' && chosen
+    ? sourcePapers[`${chosen.year} ${chosen.session}`] : undefined;
   const minutes = chosen ? Math.max(1, Math.ceil(chosen.ids.length * getExamPattern(pyqExam).duration /
     getExamPattern(pyqExam).totalQuestions)) : 0;
 
@@ -583,7 +592,7 @@ const TestPage: React.FC = () => {
         return;
       }
       setLoading(true);
-      toast.loading("Preparing your PYQ mock test...");
+      toast.loading("Preparing your PYQ practice set...");
 
       try {
         const { data: { user } } = await supabase.auth.getUser();
@@ -907,11 +916,11 @@ const TestPage: React.FC = () => {
                   <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-[#013062] flex items-center justify-center">
                     <Calendar className="w-5 h-5 sm:w-6 sm:h-6 text-white" />
                   </div>
-                  <span className="text-base sm:text-3xl">PYQ Mock Test Setup</span>
+                  <span className="text-base sm:text-3xl">PYQ Practice Archive</span>
                 </CardTitle>
                 <p className="text-muted-foreground mt-2 flex items-center gap-2 text-xs sm:text-base">
                   
-                  Choose an exam, then a year and session. You can retry past questions.
+                  Choose a year and session to practise available questions. These sets are not full mock papers.
                 </p>
               </CardHeader>
               <CardContent className="p-4 sm:p-6 space-y-6">
@@ -933,6 +942,13 @@ const TestPage: React.FC = () => {
                   />
                 </div>
 
+                {pyqExam === 'JEE Advanced' && (
+                  <a className="inline-block text-sm font-semibold underline underline-offset-4"
+                    href={sourcePaper ? 'https://jeeadv.ac.in/past_qps/' + sourcePaper : 'https://jeeadv.ac.in/archive.html'}
+                    target="_blank" rel="noopener noreferrer">
+                    {sourcePaper ? 'Open complete official paper with answers (PDF)' : 'Browse complete papers in the official JEE Advanced archive'} ↗
+                  </a>
+                )}
                 {pyqExam && archiveStatus === 'loading' && <p role="status">Loading available years…</p>}
                 {pyqExam && archiveStatus === 'failed' && (
                   <Button variant="outline" onClick={() => setReload(n => n + 1)}>Archive unavailable. Retry</Button>
@@ -965,7 +981,7 @@ const TestPage: React.FC = () => {
                     </Select>
                   </div>}
                   {chosen && <div className="rounded-xl bg-[#e6eeff] text-[#013062] p-4 text-sm">
-                    <strong>{chosen.ids.length} questions · {minutes} min · PYQ practice</strong>
+                    <strong>{sourcePaper ? `${chosen.ids.length} of 66 questions available` : `${chosen.ids.length} questions available`} · {minutes} min · Practice</strong>
                     <p className="mt-1">Includes available questions only. Original order and completeness are unverified.
                       Practice scoring {pyqExam === 'MH-CET' ? 'uses subject marks without penalties' : 'uses +4 / −1 without partial credit'}.</p>
                   </div>}
@@ -1245,15 +1261,15 @@ const TestPage: React.FC = () => {
                       <Calendar className="w-6 h-6 sm:w-8 sm:h-8 text-white" />
                     </div>
 
-                    <h3 className="text-lg sm:text-2xl font-bold mb-2 text-foreground">PYQ Mock Test</h3>
-                    <p className="text-sm text-muted-foreground mb-4">Choose a year and paper or shift. Reattempt the same set anytime.</p>
+                    <h3 className="text-lg sm:text-2xl font-bold mb-2 text-foreground">PYQ Practice Archive</h3>
+                    <p className="text-sm text-muted-foreground mb-4">Practice available questions by year and shift. Sets may be incomplete.</p>
 
                     <Button className="w-full bg-[#013062] hover:bg-[#013062]/90 text-white font-semibold py-2 sm:py-3 rounded-xl shadow-md transition-all duration-300 text-sm sm:text-base">
                       <Calendar className="w-4 h-4 mr-2" />
                       Select exam and year
                     </Button>
 
-                    <Badge className="mt-3 sm:mt-4 bg-[#e6eeff] text-[#013062] border-[#013062] text-xs   ">Past questions</Badge>
+                    <Badge className="mt-3 sm:mt-4 bg-[#e6eeff] text-[#013062] border-[#013062] text-xs   ">Practice sets only</Badge>
                   </div>
                 </div>
               )}
