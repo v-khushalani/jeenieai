@@ -1,3 +1,4 @@
+import OriginalPapers from '@/components/OriginalPapers';
 import { type ScoreSummary } from '@/lib/examScore';
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -58,6 +59,7 @@ const TestPage: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [testMode, setTestMode] = useState<string>('');
   const [pyqExam, setPyqExam] = useState<string>('');
+  const [originals, setOriginals] = useState(true);
   const [pyqYear, setPyqYear] = useState<string>('');
   const [isPremium, setIsPremium] = useState<boolean>(false);
   const [usageChecked, setUsageChecked] = useState<boolean>(false);
@@ -88,11 +90,20 @@ const TestPage: React.FC = () => {
   const pyqYears = [...new Set(papers.map(p => String(p.year)))];
   const sessions = papers.filter(p => String(p.year) === pyqYear);
   const chosen = sessions.find(p => p.session === session);
+  // Counts checked against the last numbered question in the official PDFs.
+  // Matching a count alone does not establish original order or marking.
+  const sourcePapers: Record<string, string> = {
+    '2007 Paper 1': '2007_1.pdf',
+    '2007 Paper 2': '2007_2.pdf',
+    '2008 Paper 2': '2008_2.pdf',
+  };
+  const sourcePaper = pyqExam === 'JEE Advanced' && chosen
+    ? sourcePapers[`${chosen.year} ${chosen.session}`] : undefined;
   const minutes = chosen ? Math.max(1, Math.ceil(chosen.ids.length * getExamPattern(pyqExam).duration /
     getExamPattern(pyqExam).totalQuestions)) : 0;
 
   useEffect(() => {
-    if (testMode !== 'pyq' || !pyqExam || !pyqEnabled) return;
+    if (originals || testMode !== 'pyq' || !pyqExam || !pyqEnabled) return;
     let cancelled = false;
     setArchiveStatus('loading');
     setPapers([]);
@@ -104,7 +115,7 @@ const TestPage: React.FC = () => {
       setArchiveStatus('ready');
     }).catch(() => { if (!cancelled) setArchiveStatus('failed'); });
     return () => { cancelled = true; };
-  }, [testMode, pyqExam, pyqYearLimit, pyqEnabled, reload]);
+  }, [originals, testMode, pyqExam, pyqYearLimit, pyqEnabled, reload]);
 
   const testHistorySection = () => (
     <div className="mb-6 p-4 rounded-2xl border border-border bg-card/60 shadow-xs">
@@ -583,7 +594,7 @@ const TestPage: React.FC = () => {
         return;
       }
       setLoading(true);
-      toast.loading("Preparing your PYQ mock test...");
+      toast.loading("Preparing your PYQ practice set...");
 
       try {
         const { data: { user } } = await supabase.auth.getUser();
@@ -907,11 +918,11 @@ const TestPage: React.FC = () => {
                   <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-[#013062] flex items-center justify-center">
                     <Calendar className="w-5 h-5 sm:w-6 sm:h-6 text-white" />
                   </div>
-                  <span className="text-base sm:text-3xl">PYQ Mock Test Setup</span>
+                  <span className="text-base sm:text-3xl">PYQ Papers & Practice</span>
                 </CardTitle>
                 <p className="text-muted-foreground mt-2 flex items-center gap-2 text-xs sm:text-base">
                   
-                  Choose an exam, then a year and session. You can retry past questions.
+                  Original papers retain the published sequence. Practice sets may be incomplete.
                 </p>
               </CardHeader>
               <CardContent className="p-4 sm:p-6 space-y-6">
@@ -933,6 +944,18 @@ const TestPage: React.FC = () => {
                   />
                 </div>
 
+                <div className="flex gap-2">
+                  <Button aria-pressed={originals} variant={originals ? 'default':'outline'} onClick={() => setOriginals(true)}>Original papers</Button>
+                  <Button aria-pressed={!originals} variant={!originals ? 'default':'outline'} onClick={() => setOriginals(false)}>Practice sets</Button>
+                </div>
+                {originals ? (pyqExam && <OriginalPapers key={pyqExam} exam={pyqExam} limit={pyqYearLimit} />) : <>
+                {pyqExam === 'JEE Advanced' && (
+                  <a className="inline-block text-sm font-semibold underline underline-offset-4"
+                    href={sourcePaper ? 'https://jeeadv.ac.in/past_qps/' + sourcePaper : 'https://jeeadv.ac.in/archive.html'}
+                    target="_blank" rel="noopener noreferrer">
+                    {sourcePaper ? 'Open complete official paper with answers (PDF)' : 'Browse complete papers in the official JEE Advanced archive'} ↗
+                  </a>
+                )}
                 {pyqExam && archiveStatus === 'loading' && <p role="status">Loading available years…</p>}
                 {pyqExam && archiveStatus === 'failed' && (
                   <Button variant="outline" onClick={() => setReload(n => n + 1)}>Archive unavailable. Retry</Button>
@@ -965,7 +988,7 @@ const TestPage: React.FC = () => {
                     </Select>
                   </div>}
                   {chosen && <div className="rounded-xl bg-[#e6eeff] text-[#013062] p-4 text-sm">
-                    <strong>{chosen.ids.length} questions · {minutes} min · PYQ practice</strong>
+                    <strong>{sourcePaper ? `${chosen.ids.length} of 66 questions available` : `${chosen.ids.length} questions available`} · {minutes} min · Practice</strong>
                     <p className="mt-1">Includes available questions only. Original order and completeness are unverified.
                       Practice scoring {pyqExam === 'MH-CET' ? 'uses subject marks without penalties' : 'uses +4 / −1 without partial credit'}.</p>
                   </div>}
@@ -974,6 +997,7 @@ const TestPage: React.FC = () => {
                     <Play className="w-4 h-4 mr-2" /> Start PYQ practice
                   </Button>
                 </> : <p role="status">No archived questions for this exam yet. Please select another exam.</p>)}
+                </>}
               </CardContent>
             </Card>
           </div>
@@ -1230,7 +1254,7 @@ const TestPage: React.FC = () => {
                   className="group relative overflow-hidden rounded-2xl bg-white border-2 border-[#013062] hover:border-[#013062] hover:scale-105 transition-all duration-300 cursor-pointer shadow-lg hover:shadow-xl  "
                   onClick={() => {
                     if (freeTestQuotaPending) return;
-                    setTestMode('pyq');
+                    setOriginals(true); setTestMode('pyq');
                   }}
                 >
                   <div className="absolute top-3 right-3 sm:top-4 sm:right-4 z-10">
@@ -1245,15 +1269,15 @@ const TestPage: React.FC = () => {
                       <Calendar className="w-6 h-6 sm:w-8 sm:h-8 text-white" />
                     </div>
 
-                    <h3 className="text-lg sm:text-2xl font-bold mb-2 text-foreground">PYQ Mock Test</h3>
-                    <p className="text-sm text-muted-foreground mb-4">Choose a year and paper or shift. Reattempt the same set anytime.</p>
+                    <h3 className="text-lg sm:text-2xl font-bold mb-2 text-foreground">PYQ Papers & Practice</h3>
+                    <p className="text-sm text-muted-foreground mb-4">Open an original paper by year and session, or practise a shorter set.</p>
 
                     <Button className="w-full bg-[#013062] hover:bg-[#013062]/90 text-white font-semibold py-2 sm:py-3 rounded-xl shadow-md transition-all duration-300 text-sm sm:text-base">
                       <Calendar className="w-4 h-4 mr-2" />
                       Select exam and year
                     </Button>
 
-                    <Badge className="mt-3 sm:mt-4 bg-[#e6eeff] text-[#013062] border-[#013062] text-xs   ">Past questions</Badge>
+                    <Badge className="mt-3 sm:mt-4 bg-[#e6eeff] text-[#013062] border-[#013062] text-xs   ">Year-wise papers</Badge>
                   </div>
                 </div>
               )}
