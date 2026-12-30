@@ -28,8 +28,8 @@ import Leaderboard from "@/components/Leaderboard";
 
 import { useUserStats } from "@/hooks/useUserStats";
 import { useStreakData } from "@/hooks/useStreakData";
-import { useExamDates } from "@/hooks/useExamDates";
-import { getDaysUntilDate, getExamDateForGrade } from "@/utils/examTimeline";
+import { ExamTarget } from '@/components/ExamTarget';
+
 import PointsService from "@/services/pointsService";
 import { logger } from "@/utils/logger";
 import { useFeatureFlag } from '@/contexts/FeatureFlagContext';
@@ -40,7 +40,7 @@ const EnhancedDashboard = () => {
   const navigate = useNavigate();
   const { stats, profile, loading: isLoading, refresh: refreshStats } = useUserStats();
   const { streak } = useStreakData();
-  const { getExamDate } = useExamDates();
+
   const [showBanner, setShowBanner] = useState(false);
   const [showWelcome, setShowWelcome] = useState(() => {
     const lastShown = safeLocalStorage.getItem("welcomeLastShown");
@@ -120,8 +120,7 @@ const EnhancedDashboard = () => {
   };
 
   const daysRemaining = getDaysRemaining();
-  const examDate = getExamDateForGrade(getExamDate(profile?.target_exam || 'JEE'), profile?.grade);
-  const examDaysLeft = getDaysUntilDate(examDate);
+
 
   const getTimeBasedMessage = () => {
     if (currentTime === null) return { greeting: "Hello", message: "Loading...", icon: "👋", action: "Start" };
@@ -283,11 +282,7 @@ const EnhancedDashboard = () => {
                             </p>
                           )}
                           <div className="flex items-center gap-2 mt-1.5 flex-wrap">
-                            {examDaysLeft !== null && (
-                              <Badge className="text-[10px] bg-white/15 text-white border-white/20">
-                                {formatExamDisplay(profile?.target_exam)}: {examDaysLeft} days left
-                              </Badge>
-                            )}
+                            <ExamTarget userId={user?.id} exam={profile?.target_exam} label={formatExamDisplay(profile?.target_exam)} />
                             {isPremium ? (
                               <Badge className="text-[10px] bg-emerald-500/80 text-white border-0">
                                 {isProPlus ? 'Pro+ Plan' : 'Pro Plan'}

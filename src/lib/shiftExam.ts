@@ -47,3 +47,28 @@ export function navigate(
   responses[index] ??= { answer: '', marked: false };
   return { ...a, index, responses };
 }
+export function clearResponse(a: Attempt, now: number) {
+  return navigate(a, a.index, now, { answer: '', marked: false });
+}
+export function analysis(a: Attempt, keys: string[], times: number[]) {
+  const result = score(a, keys);
+  return subjects.map((subject, j) => {
+    const ids = Array.from({ length: 25 }, (_, n) => j * 25 + n);
+    const attempted = ids.filter(
+      (i) => a.responses[i]?.answer && keys[i] !== 'D',
+    );
+    const wrong = attempted.filter((i) => result.marks[i] < 0);
+    const correct = attempted.length - wrong.length;
+    return {
+      subject,
+      marks: result.bySubject[j],
+      wrong,
+      correct,
+      accuracy: attempted.length
+        ? Math.round((100 * correct) / attempted.length)
+        : null,
+      skipped: ids.filter((i) => !a.responses[i]?.answer && keys[i] !== 'D'),
+      time: ids.reduce((sum, i) => sum + times[i], 0),
+    };
+  });
+}

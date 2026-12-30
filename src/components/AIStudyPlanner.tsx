@@ -4,9 +4,8 @@ import { Button } from '@/components/ui/button';
 import { Flame, Loader2, RefreshCw } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
-import { useExamDates } from '@/hooks/useExamDates';
+import { useStudentTarget } from '@/hooks/useStudentTarget';
 import { normalizeTargetExam } from '@/config/goalConfig';
-import { getDaysUntilDate, getExamDateForGrade } from '@/utils/examTimeline';
 import { logger } from '@/utils/logger';
 import { getSubjectAliases, normalizeSubject } from '@/lib/subjectNormalization';
 import { fetchAllPaginated } from '@/utils/supabasePagination';
@@ -334,11 +333,13 @@ export default function AIStudyPlanner() {
   const viewParam = searchParams.get('view');
   const view = viewParam === 'week' || viewParam === 'plan' ? viewParam : 'today';
   const [preferences, setPreferences] = useState<PlannerPreferences>(() => readPreferences(user?.id || 'anon'));
-  const { getExamDate } = useExamDates();
+
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [profile, setProfile] = useState<any>(null);
   const [targetExam, setTargetExam] = useState<ExamKey>('JEE');
+
+  const {days:daysLeft}=useStudentTarget(user?.id, profile?.target_exam || targetExam);
   const [planner, setPlanner] = useState<PlannerData>(emptyPlanner());
   const [loadError, setLoadError] = useState(false);
   const [signal, setSignal] = useState<any>(null);
@@ -432,15 +433,6 @@ export default function AIStudyPlanner() {
     );
   }
 
-  const daysLeft = (() => {
-    const g = Number((profile as any)?.grade);
-    const d = getDaysUntilDate(getExamDateForGrade(getExamDate(targetExam), Number.isFinite(g) ? g : null));
-    if (d) return d;
-    const base = new Date(getExamDate(targetExam));
-    if (Number.isNaN(base.getTime())) return null;
-    while (base.getTime() < Date.now()) base.setFullYear(base.getFullYear() + 1);
-    return getDaysUntilDate(base.toISOString().slice(0, 10));
-  })();
   const VIEWS = [
     { id: 'today', label: 'Today' },
     { id: 'week', label: 'Week' },

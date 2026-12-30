@@ -1,161 +1,196 @@
-import { useEffect, useState } from 'react';
+import { ShiftSolution } from './test/ShiftSolution';
+import { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
+import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
-import storage from '@/utils/safeStorage';
 import shifts from '@/lib/jeeShifts.json';
 import {
-  type Attempt,
-  type Shift,
-  begin,
+  clearResponse,
+  mark,
   navigate,
   numerical,
   score,
   subjects,
+  type Shift,
 } from '@/lib/shiftExam';
+import {
+  fresh,
+  persist,
+  findPaper,
+  syncStatus,
+  type Run,
+  type useShiftHistory,
+} from '@/lib/shiftStore';
+import { NtaPalette, NtaSubjectTabs } from '@/components/test/NtaPalette';
+import { buildNtaLayout, ntaStatus } from '@/lib/ntaLayout';
+import { ShiftAnalysis, formatTime } from '@/components/test/ShiftAnalysis';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Clock, LayoutGrid, X } from 'lucide-react';
 
-const primary =
-  'rounded-lg bg-[#013062] text-white font-semibold px-4 py-2 disabled:opacity-50';
-const secondary =
-  'rounded-lg bg-white border border-[#013062] text-[#013062] font-semibold px-3 py-2';
 const years = [...new Set(shifts.map((s) => s.year))].sort((a, b) => b - a);
-const keyFor = (user: string, s: Shift) => 'jee-cbt-v1:' + user + ':' + s.hash;
-const clock = (ms: number) =>
-  [3600, 60, 1]
-    .map((n) =>
-      String(
-        Math.floor(Math.ceil(Math.max(ms, 0) / 1000) / n) %
-          (n === 3600 ? 24 : 60),
-      ).padStart(2, '0'),
-    )
-    .join(':');
-const statusLabels = [
-  'Not visited',
-  'Not answered',
-  'Answered',
-  'Marked for review',
-  'Answered & marked',
-];
-function stateAt(a: Attempt, i: number) {
-  const r = a.responses[i];
-  return !r ? 0 : r.marked ? (r.answer ? 4 : 3) : r.answer ? 2 : 1;
+const layout = buildNtaLayout(
+  Array.from({ length: 75 }, (_, i) => ({
+    subject: subjects[Math.floor(i / 25)],
+    question_type: numerical(i) ? 'numerical' : 'mcq',
+  })),
+);
+let cached: { hash: string; data: Promise<string[][]> } | undefined;
+function prepare(p: Shift, progress: (n: number) => void) {
+  if (cached?.hash === p.hash) return cached.data;
+  const data = Promise.all([
+    import('@/lib/shiftImages'),
+    supabase.storage.from('pyq-originals').download(p.hash + '.pdf'),
+  ])
+    .then(async ([m, file]) => {
+      if (file.error || !file.data) throw Error('Source unavailable');
+      return m.shiftImages(
+        await file.data.arrayBuffer(),
+        p.hash,
+        p.year === 2025,
+        progress,
+      );
+    })
+    .catch((e) => {
+      if (cached?.hash === p.hash) cached = undefined;
+      throw e;
+    });
+  cached = { hash: p.hash, data };
+  return data;
 }
-const palette = [
-  'bg-[#e9e9e9]',
-  'bg-white border-dashed border-[#013062]',
-  'bg-[#013062] text-white',
-  'bg-[#e6eeff] rounded-full',
-  'bg-[#013062] text-white rounded-full',
-];
+type Props = {
+  userId: string;
+  limit: number;
+  archive: ReturnType<typeof useShiftHistory>;
+  attemptId?: string;
+};
 export default function ShiftMock({
   userId,
   limit,
-}: {
-  userId: string;
-  limit: number;
-}) {
+  archive,
+  attemptId,
+}: Props) {
+  const route = useNavigate();
   const [year, setYear] = useState(years[0]);
-  const [selected, setSelected] = useState<Shift>();
+  const [selected, select] = useState<Shift>();
   const [images, setImages] = useState<string[][]>();
-  const [error, setError] = useState(false);
-  const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
-  async function prepare(s: Shift) {
-    setSelected(s);
-    setBusy(true);
-    setError(false);
+  const [error, fail] = useState(false),
+    [progress, update] = useState(0),
+    [retry, again] = useState(0);
+  const run = archive.runs.find((r) => r.id === attemptId);
+  const paper = run ? findPaper(run) : selected;
+  const ready = archive.ready;
+  useEffect(() => {
+    if (!paper) return;
+    let active = true;
     setImages(undefined);
-    try {
-      const [{ shiftImages }, file] = await Promise.all([
-        import('@/lib/shiftImages'),
-        supabase.storage.from('pyq-originals').download(s.hash + '.pdf'),
-      ]);
-      if (file.error || !file.data) throw Error();
-      setImages(
-        await shiftImages(
-          await file.data.arrayBuffer(),
-          s.hash,
-          s.year === 2025,
-        ),
-      );
-    } catch {
-      setError(true);
-    } finally {
-      setBusy(false);
-    }
+    update(0);
+    fail(false);
+    prepare(paper, (n) => {
+      if (active) update(n);
+    })
+      .then((v) => {
+        if (active) setImages(v);
+      })
+      .catch(() => {
+        if (active) fail(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [paper, retry]);
+  if (!userId) return <p>Sign in to start.</p>;
+  const close = () => {
+    select(undefined);
+    if (attemptId) route('/tests', { replace: true });
+  };
+  const open = (r: Run) =>
+    route('/tests?shift=' + r.id, { replace: !!attemptId });
+  function start(p: Shift) {
+    const next = fresh(userId, p);
+    persist(next);
+    open(next);
   }
-  if (!userId) return <p>Sign in to start your mock.</p>;
-  if (selected) {
-    const key = keyFor(userId, selected);
-    const previous = storage.getJSON<Attempt | null>(key, null);
-    if (open && images)
+  if (attemptId && !run)
+    return (
+      <div className="p-6">
+        {ready
+          ? 'Attempt unavailable. Check your connection and account.'
+          : 'Restoring your attempt…'}
+        <Button variant="outline" onClick={close}>
+          Back to tests
+        </Button>
+      </div>
+    );
+  if (paper) {
+    const matching = archive.runs.filter((r) => r.paper === paper.hash);
+    const prev = matching.find(
+      (r) => r.done && r.started < (run?.started ?? Infinity),
+    );
+    if (run && images && ready)
       return createPortal(
         <Exam
-          paper={selected}
+          key={run.id}
+          run={run}
+          previous={prev}
+          paper={paper}
           images={images}
-          storageKey={key}
-          previous={previous}
-          close={() => {
-            setOpen(false);
-            setImages(undefined);
-            setSelected(undefined);
-          }}
+          close={close}
+          restart={() => start(paper)}
         />,
         document.body,
       );
     return (
-      <div className="space-y-3 text-sm">
-        <h3 className="font-bold text-lg">{selected.label}</h3>
-        <p>English · 180 minutes · 75 questions · 300 marks</p>
-        <p>
-          Each subject has 20 single-choice and 5 numerical questions. Correct
-          +4, incorrect −1, unanswered 0. Dropped questions receive +4.
-        </p>
-        <p>
-          Use Save &amp; Next or Mark for Review &amp; Next to record an answer.
-          Saved answers marked for review count towards your score. Jumping to
-          another question discards unsaved edits.
-        </p>
-        <p>
-          Your attempt stays on this browser. The timer keeps running if you
-          leave. Practice scores use the NTA final key and do not affect your
-          graded test history.
-        </p>
-        {selected.label.includes('Jan') && (
-          <p>January paper sourced from a third-party archive.</p>
+      <Card className="p-5 space-y-3 text-sm">
+        <h2 className="font-bold text-lg">{paper.label}</h2>
+        {!run && (
+          <>
+            <p>English · 180 minutes · 75 questions · 300 marks</p>
+            <p>
+              Each subject has 20 single-choice and 5 numerical questions.
+              Correct +4, incorrect −1, unanswered 0. Dropped questions receive
+              +4.
+            </p>
+            <p>
+              Save &amp; Next and Mark for Review &amp; Next record your answer.
+              Clear Response removes it immediately. The timer continues if you
+              leave.
+            </p>
+            <p>
+              Self-practice using the NTA final key. Results appear in Test
+              History and do not affect rankings.
+            </p>
+            {paper.label.includes('Jan') && (
+              <p>Paper from a third-party archive.</p>
+            )}
+          </>
         )}
-        {busy ? (
-          <p role="status">Preparing questions and diagrams…</p>
-        ) : error ? (
-          <p role="alert">
-            Could not load the complete shift.{' '}
-            <button className={secondary} onClick={() => prepare(selected)}>
-              Retry
-            </button>
-          </p>
+        {error ? (
+          <div role="alert">
+            Unable to load the complete shift.{' '}
+            <Button onClick={() => again(retry + 1)}>Retry</Button>
+          </div>
+        ) : !images || !ready ? (
+          <div role="status">
+            {!progress
+              ? 'Loading paper…'
+              : 'Preparing diagrams · ' + progress + '%'}
+            <progress
+              className="block w-full"
+              value={progress || undefined}
+              max={100}
+            />
+          </div>
         ) : null}
-        <div className="flex gap-2">
-          <button
-            className={secondary}
-            disabled={busy}
-            onClick={() => {
-              setSelected(undefined);
-              setImages(undefined);
-              setError(false);
-            }}
-          >
+        <div className="flex gap-2 flex-wrap">
+          <Button variant="outline" onClick={close}>
             Back
-          </button>
-          {images && (
-            <button className={primary} onClick={() => setOpen(true)}>
-              {previous
-                ? previous.done || previous.end <= Date.now()
-                  ? 'Review result'
-                  : 'Resume mock'
-                : 'Start mock'}
-            </button>
+          </Button>
+          {images && ready && !run && (
+            <Button onClick={() => start(paper)}>Start mock</Button>
           )}
         </div>
-      </div>
+      </Card>
     );
   }
   const list = shifts
@@ -167,10 +202,10 @@ export default function ShiftMock({
     );
   return (
     <div className="space-y-3">
-      <label className="font-semibold">
+      <label>
         2. Year{' '}
         <select
-          className="ml-2 border p-2 rounded-lg"
+          className="rounded-lg border p-2 bg-card"
           value={year}
           onChange={(e) => setYear(+e.target.value)}
         >
@@ -180,23 +215,23 @@ export default function ShiftMock({
         </select>
       </label>
       <p className="text-sm">
-        {list.length} shifts · English · 75 questions · 3 hours · 300 marks
+        {list.length} shifts · English · 75 questions · 180 minutes · 300 marks
       </p>
       <div className="grid sm:grid-cols-2 gap-3">
         {list.map((s) => {
-          const prev = storage.getJSON<Attempt | null>(keyFor(userId, s), null);
+          const last = archive.runs.find((r) => r.paper === s.hash);
           return (
             <button
+              className="rounded-xl border p-4 text-left bg-card hover:border-primary"
               key={s.hash}
-              className="p-4 text-left rounded-xl bg-[#e6eeff] text-[#013062] hover:underline"
-              onClick={() => prepare(s)}
+              onClick={() => (last ? open(last) : select(s))}
             >
-              <strong>{s.label}</strong>
-              <span className="block text-sm mt-1">
-                {prev
-                  ? prev.done || prev.end <= Date.now()
-                    ? 'View score & reattempt'
-                    : 'Resume attempt'
+              <b>{s.label}</b>
+              <span className="block mt-1 text-sm">
+                {last
+                  ? last.done
+                    ? score(last, s.key).total + '/300 · Review or reattempt'
+                    : 'Resume Q' + (last.index + 1)
                   : 'View instructions'}{' '}
                 →
               </span>
@@ -209,36 +244,103 @@ export default function ShiftMock({
 }
 
 function Exam({
+  run,
+  previous,
   paper,
   images,
-  storageKey,
-  previous,
   close,
+  restart,
 }: {
+  run: Run;
+  previous?: Run;
   paper: Shift;
   images: string[][];
-  storageKey: string;
-  previous: Attempt | null;
   close: () => void;
+  restart: () => void;
 }) {
-  const [a, set] = useState<Attempt>(() =>
-    previous
-      ? { ...previous, done: previous.done || previous.end <= Date.now() }
-      : begin(Date.now()),
-  );
-  const [draft, edit] = useState(a.responses[a.index]?.answer || '');
-  const [now, tick] = useState(Date.now);
-  const [panel, show] = useState(false);
-  const [confirm, setConfirm] = useState(false);
-  const [failed, warn] = useState(false);
-  const [large, zoom] = useState(false);
-  const i = a.index;
-  const section = Math.floor(i / 25);
-  const result = score(a, paper.key);
-  const answered = Object.values(a.responses).filter((r) => r.answer).length;
+  const [cursor, move] = useState(run.index),
+    [draft, edit] = useState(run.responses[run.index]?.answer || '');
+  const [now, tick] = useState(Date.now),
+    [panel, show] = useState(false),
+    [confirm, ask] = useState(false),
+    [large, zoom] = useState(false);
+  const [summary, report] = useState(run.done),
+    [practice, retry] = useState<number[]>([]),
+    [checked, check] = useState(false);
+  const last = useRef(Date.now());
+  const elapsed = useRef(0);
   useEffect(() => {
-    warn(!storage.setJSON(storageKey, a));
-  }, [storageKey, a]);
+    const visibility = () => {
+      const now = Math.min(Date.now(), run.end);
+      if (document.hidden) {
+        elapsed.current += Math.max(0, now - last.current);
+        last.current = Infinity;
+      } else last.current = now;
+    };
+    document.addEventListener('visibilitychange', visibility);
+    return () => document.removeEventListener('visibilitychange', visibility);
+  }, [run.end]);
+  useEffect(() => {
+    if (run.done) {
+      report(true);
+      ask(false);
+      show(false);
+    }
+  }, [run.done]);
+
+  const i = run.done ? cursor : run.index;
+  const subject = subjects[Math.floor(i / 25)];
+  const result = score(run, paper.key);
+  const saved = run.responses[i]?.answer || '';
+  const revising = practice.length > 0;
+  const review = run.done && !revising;
+  const valid = !draft || /^-?\d+(\.\d+)?$/.test(draft);
+  const value = review ? saved : draft;
+  const status = syncStatus(run);
+  const blocked = status.startsWith('Another');
+  const answered = Object.values(run.responses).filter((r) => r.answer).length;
+  function change(
+    action: 'save' | 'mark' | 'clear' | 'jump' | 'finish',
+    next = i,
+  ) {
+    if (run.done || blocked) return;
+    const t = Date.now(),
+      times = [...run.times];
+    times[i] +=
+      elapsed.current + Math.max(0, Math.min(t, run.end) - last.current);
+    elapsed.current = 0;
+    last.current = t;
+    const state =
+      action === 'clear'
+        ? clearResponse(run, t)
+        : navigate(
+            run,
+            next,
+            t,
+            action === 'save' || action === 'mark'
+              ? { answer: draft, marked: action === 'mark' }
+              : undefined,
+          );
+    const done = action === 'finish' || state.done;
+    const updated = {
+      ...run,
+      ...state,
+      times,
+      done,
+      revision: crypto.randomUUID(),
+      finished: done ? Math.min(t, run.end) : undefined,
+    };
+    persist(updated);
+    move(updated.index);
+    edit(updated.responses[updated.index]?.answer || '');
+    show(false);
+    if (done) {
+      ask(false);
+      report(true);
+    }
+  }
+  const finish = useRef(() => change('finish'));
+  finish.current = () => change('finish');
   useEffect(() => {
     const old = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -247,315 +349,349 @@ function Exam({
     };
   }, []);
   useEffect(() => {
-    if (a.done) return;
+    if (run.done) return;
     const update = () => {
       const t = Date.now();
       tick(t);
-      if (t >= a.end) {
-        set((v) => ({ ...v, done: true }));
-        setConfirm(false);
-        show(false);
-      }
+      if (t >= run.end) finish.current();
     };
-    const id = setInterval(update, 500);
+    const timer = setInterval(update, 500);
     document.addEventListener('visibilitychange', update);
     return () => {
-      clearInterval(id);
+      clearInterval(timer);
       document.removeEventListener('visibilitychange', update);
     };
-  }, [a.done, a.end]);
-  function go(index: number, save?: boolean) {
-    const next = a.done
-      ? { ...a, index }
-      : navigate(
-          a,
-          index,
-          Date.now(),
-          save === undefined ? undefined : { answer: draft, marked: save },
-        );
-    set(next);
-    edit(next.responses[next.index]?.answer || '');
-    show(false);
+  }, [run.done, run.end]);
+  function pick(n: number) {
+    if (run.done) {
+      move(n);
+      report(false);
+      show(false);
+      return;
+    }
+    if (
+      draft !== saved &&
+      !window.confirm('Discard your unsaved edit and switch questions?')
+    )
+      return;
+    change('jump', n);
   }
-  const valid = !draft || /^-?\d+(\.\d+)?$/.test(draft);
-  const saved = a.responses[i]?.answer || '';
-  const value = a.done ? saved : draft;
-  const correct = paper.key[i];
-  const forward = i === 74 ? i : i + 1;
+  function statusOf(n: number) {
+    const r = run.responses[n];
+    return ntaStatus(
+      r ? { selectedOption: r.answer, isMarkedForReview: r.marked } : undefined,
+    );
+  }
+  function revise(ids: number[]) {
+    retry(ids);
+    report(!ids.length);
+    check(false);
+    edit('');
+    if (ids.length) move(ids[0]);
+  }
+  const key = paper.key[i];
+  const next = Math.min(74, i + 1);
+  const tabs = { layout, activeSubject: subject, onPick: pick };
+  const write = (s: string) => {
+    if (/^-?\d{0,9}(\.\d{0,6})?$/.test(s)) edit(s);
+  };
   return (
     <div
-      className="fixed inset-0 z-[9999] flex flex-col text-[#013062] bg-white text-sm"
+      className="fixed inset-0 z-[9999] bg-secondary text-foreground flex flex-col text-sm"
       role="dialog"
       aria-label="JEE Main mock"
     >
-      <header className="bg-[#013062] text-white flex justify-between items-center p-3 gap-2">
-        <strong className="truncate">JEE Main · {paper.label}</strong>
-        <strong className="font-mono text-base whitespace-nowrap">
-          {a.done ? result.total + ' / 300' : clock(a.end - now)}
-        </strong>
-        <button
+      <header className="bg-card shadow-sm border-b p-2 sm:p-3 flex items-center justify-between gap-2">
+        <Button
+          variant="outline"
+          size="sm"
           onClick={() => {
             if (
-              a.done ||
+              run.done ||
               window.confirm(
-                'Leave this mock? The clock continues. Only saved answers are retained.',
+                'Leave this mock? Time continues. Only saved responses are kept.',
               )
-            )
+            ) {
+              if (!run.done) change('jump');
               close();
+            }
           }}
         >
-          {a.done ? 'Close' : 'Exit'}
-        </button>
-      </header>
-      {failed && (
-        <div role="alert">
-          Browser storage unavailable. Stay on this page to keep your attempt.
-        </div>
-      )}
-      {a.done && (
-        <div className="flex flex-wrap justify-between gap-2 p-2 bg-[#e6eeff] items-center">
-          <b>Result · {answered}/75 attempted</b>
-          {subjects.map((s, j) => (
-            <span key={s}>
-              {s} {result.bySubject[j]}/100
-            </span>
-          ))}
-          <button
-            className={secondary}
+          <X size={15} />
+          {run.done ? 'Close' : 'Exit'}
+        </Button>
+        <b className="hidden sm:block font-bold text-xl">JEEnie</b>
+        <div className="hidden md:block font-semibold">{paper.label}</div>
+        <strong className="flex items-center gap-1 tabular-nums text-base">
+          <Clock size={17} />
+          {run.done ? result.total + ' / 300' : formatTime(run.end - now)}
+        </strong>
+        {run.done && (
+          <Button
+            size="sm"
             onClick={() => {
               if (
                 window.confirm(
-                  'Start a fresh attempt and replace this local result?',
+                  'Start another attempt? Your previous result will stay in history.',
                 )
-              ) {
-                const t = Date.now();
-                set(begin(t));
-                tick(t);
-                edit('');
-                show(false);
-                setConfirm(false);
-              }
+              )
+                restart();
             }}
           >
             Reattempt
-          </button>
+          </Button>
+        )}
+        {!summary && !revising && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="lg:hidden"
+            onClick={() => show(!panel)}
+          >
+            <LayoutGrid size={15} />
+            {panel ? 'Hide' : 'Palette'}
+          </Button>
+        )}
+      </header>
+      <div
+        className="flex items-center justify-between gap-2 px-3 py-1 text-xs"
+        role="status"
+      >
+        {status}
+        {blocked && (
+          <button onClick={() => window.location.reload()}>Reload</button>
+        )}
+        {run.done && !summary && (
+          <Button size="sm" variant="outline" onClick={() => revise([])}>
+            Result analysis
+          </Button>
+        )}
+      </div>
+      {summary && run.done ? (
+        <Card className="mx-auto w-full max-w-4xl overflow-auto">
+          <Button className="m-3" onClick={() => pick(0)}>
+            Review all questions
+          </Button>
+          <ShiftAnalysis
+            run={run}
+            previous={previous}
+            pick={pick}
+            revise={revise}
+          />
+        </Card>
+      ) : (
+        <div className="relative container mx-auto px-2 pb-2 flex gap-3 flex-1 min-h-0">
+          <main className="flex flex-col flex-1 min-w-0">
+            {!revising ? (
+              <NtaSubjectTabs {...tabs} />
+            ) : (
+              <b className="p-2">
+                Mistake practice · {practice.length} left · Original score
+                unchanged
+              </b>
+            )}
+            <Card className="min-h-0 flex-1 flex flex-col overflow-hidden">
+              <div className="p-3 flex items-center justify-between gap-2 border-b text-xs sm:text-sm">
+                <b>
+                  Question {i + 1} of 75 ·{' '}
+                  {numerical(i) ? 'B · Numerical' : 'A · MCQ'}
+                </b>
+                <span>+4 / −1</span>
+                <button className="shrink-0" onClick={() => zoom(!large)}>
+                  {large ? 'Fit' : 'Zoom +'}
+                </button>
+              </div>
+              <div className="flex-1 overflow-auto p-3 sm:p-5" key={i}>
+                {(review || checked) && (
+                  <div className="bg-secondary p-3 mb-3 rounded-lg">
+                    {review
+                      ? 'Your response · ' +
+                        (saved || 'Unanswered') +
+                        ' · ' +
+                        result.marks[i] +
+                        ' marks · ' +
+                        formatTime(run.times[i])
+                      : mark(draft, key) === 4
+                        ? 'Correct'
+                        : 'Incorrect'}{' '}
+                    · Key ·{' '}
+                    {key === 'D'
+                      ? 'Dropped'
+                      : key === 'NN'
+                        ? 'Any non-negative integer'
+                        : key.split('|').join(' or ')}
+                  </div>
+                )}
+                <div className={large ? 'w-[1200px]' : 'max-w-[960px] w-full'}>
+                  <img
+                    src={images[i][0]}
+                    className="w-full mb-4 bg-white"
+                    alt={'Question ' + (i + 1)}
+                  />
+                  {!numerical(i)
+                    ? images[i].slice(1).map((src, j) => (
+                        <label
+                          key={j}
+                          className={
+                            'flex gap-3 items-center py-3 px-3 rounded-lg border mb-2 cursor-pointer text-[#013062] ' +
+                            (value === String(j + 1)
+                              ? 'bg-[#e6eeff] border-[#013062]'
+                              : 'bg-white')
+                          }
+                        >
+                          <input
+                            type="radio"
+                            name="response"
+                            aria-label={'Option ' + (j + 1)}
+                            disabled={review || checked}
+                            checked={value === String(j + 1)}
+                            onChange={() => edit(String(j + 1))}
+                          />
+                          {j + 1}.
+                          <img
+                            src={src}
+                            alt={'Choice ' + (j + 1)}
+                            className="min-w-0 max-w-[78%]"
+                            style={{ zoom: large ? 1.5 : 1 }}
+                          />
+                        </label>
+                      ))
+                    : !review && (
+                        <div className="w-60">
+                          <input
+                            aria-label="Numerical response"
+                            className="w-full border rounded-lg p-3 bg-background"
+                            inputMode="decimal"
+                            autoComplete="off"
+                            disabled={checked}
+                            value={draft}
+                            onChange={(e) => write(e.target.value)}
+                          />
+                          <div className="grid grid-cols-3 gap-1 my-1">
+                            {'789456123-0.'.split('').map((k) => (
+                              <Button
+                                key={k}
+                                variant="outline"
+                                disabled={checked}
+                                onClick={() => write(draft + k)}
+                              >
+                                {k}
+                              </Button>
+                            ))}
+                          </div>
+                          <Button
+                            variant="outline"
+                            disabled={checked}
+                            className="w-full"
+                            onClick={() => edit(draft.slice(0, -1))}
+                          >
+                            Backspace
+                          </Button>
+                        </div>
+                      )}
+                </div>
+                {(review || checked) && (
+                  <ShiftSolution
+                    key={i}
+                    run={run}
+                    index={i}
+                    images={images[i]}
+                  />
+                )}
+              </div>
+              <footer className="flex flex-wrap gap-2 p-2 border-t [&_button]:text-xs [&_button]:px-2">
+                {revising ? (
+                  checked ? (
+                    <Button onClick={() => revise(practice.slice(1))}>
+                      {practice.length > 1 ? 'Next mistake' : 'Finish revision'}
+                    </Button>
+                  ) : (
+                    <Button
+                      disabled={!draft || !valid}
+                      onClick={() => check(true)}
+                    >
+                      Check answer
+                    </Button>
+                  )
+                ) : review ? (
+                  <>
+                    <Button
+                      variant="outline"
+                      disabled={!i}
+                      onClick={() => pick(i - 1)}
+                    >
+                      Previous
+                    </Button>
+                    <Button disabled={i === 74} onClick={() => pick(i + 1)}>
+                      Next
+                    </Button>
+                  </>
+                ) : (
+                  <>
+                    <Button
+                      variant="outline"
+                      disabled={!valid || blocked}
+                      onClick={() => change('mark', next)}
+                    >
+                      {i === 74 ? 'Mark for Review' : 'Mark for Review & Next'}
+                    </Button>
+                    <Button
+                      variant="outline"
+                      disabled={blocked}
+                      onClick={() => change('clear')}
+                    >
+                      Clear Response
+                    </Button>
+                    <Button
+                      disabled={!valid || blocked}
+                      onClick={() => {
+                        change('save', next);
+                        if (i === 74) ask(true);
+                      }}
+                    >
+                      {i === 74 ? 'Save & Finish' : 'Save & Next'}
+                    </Button>
+                    <Button
+                      variant="outline"
+                      className="lg:hidden"
+                      disabled={blocked}
+                      onClick={() => ask(true)}
+                    >
+                      Submit Test
+                    </Button>
+                  </>
+                )}
+              </footer>
+            </Card>
+          </main>
+          {!revising && (
+            <aside
+              className={
+                (panel ? 'absolute inset-0 z-10 ' : 'hidden ') +
+                'lg:static lg:flex flex-col w-full lg:w-72 rounded-xl bg-card border p-4 overflow-auto'
+              }
+            >
+              <h3 className="font-bold mb-2">
+                Question Palette · {answered}/75 saved
+              </h3>
+              <NtaPalette {...tabs} current={i} statusOf={statusOf} />
+              {!run.done && (
+                <Button
+                  disabled={blocked}
+                  className="w-full"
+                  onClick={() => ask(true)}
+                >
+                  Submit Test
+                </Button>
+              )}
+            </aside>
+          )}
         </div>
       )}
-      <nav className="flex flex-wrap gap-1 p-2 border-b">
-        {subjects.map((s, j) => (
-          <button
-            key={s}
-            className={
-              (section === j ? primary : secondary) +
-              ' !px-2 text-xs sm:text-sm'
-            }
-            onClick={() => go(25 * j)}
-          >
-            {s}
-          </button>
-        ))}
-        <button
-          className="lg:hidden ml-auto font-semibold"
-          onClick={() => show(!panel)}
-        >
-          {panel ? 'Hide' : 'Palette'}
-        </button>
-      </nav>
-      <div className="flex flex-1 min-h-0 relative">
-        <main className="flex flex-col min-w-0 flex-1">
-          <div className="p-3 flex gap-2 justify-between flex-wrap bg-[#e6eeff]">
-            <b>
-              Question {i + 1} · Section{' '}
-              {numerical(i) ? 'B · Numerical' : 'A · MCQ'}
-            </b>
-            <span>+4 / −1</span>
-            <button onClick={() => zoom(!large)}>
-              {large ? 'Fit' : 'Zoom +'}
-            </button>
-          </div>
-          <div key={i} className="flex-1 overflow-auto p-3 sm:p-6">
-            {a.done && (
-              <div className="mb-3 p-3 bg-[#e6eeff] rounded-lg">
-                Your response · {saved || 'Unanswered'} ·  Key ·{' '}
-                {correct === 'D'
-                  ? 'Dropped'
-                  : correct === 'NN'
-                    ? 'Any non-negative integer'
-                    : correct.split('|').join(' or ')}
-                 ·  Marks · {result.marks[i]}
-              </div>
-            )}
-            <div className={large ? 'w-[1200px]' : 'w-full max-w-[960px]'}>
-              <img
-                src={images[i][0]}
-                className="w-full mb-4"
-                alt={'Question ' + (i + 1)}
-              />
-              {!numerical(i)
-                ? images[i].slice(1).map((src, j) => (
-                    <label
-                      key={j}
-                      className={
-                        'flex gap-3 items-center cursor-pointer py-3 px-2 border rounded-lg mb-2 ' +
-                        (value === String(j + 1)
-                          ? 'bg-[#e6eeff] border-[#013062]'
-                          : '')
-                      }
-                    >
-                      <input
-                        type="radio"
-                        name="response"
-                        aria-label={'Option ' + (j + 1)}
-                        disabled={a.done}
-                        checked={value === String(j + 1)}
-                        onChange={() => edit(String(j + 1))}
-                      />
-                      <span>{j + 1}.</span>
-                      <img
-                        alt={'Choice ' + (j + 1)}
-                        src={src}
-                        className="max-w-[80%] min-w-0"
-                        style={{ zoom: large ? 1.5 : 1 }}
-                      />
-                    </label>
-                  ))
-                : !a.done && (
-                    <div className="w-60">
-                      <input
-                        aria-label="Numerical response"
-                        className="p-3 border rounded w-full"
-                        readOnly
-                        value={draft}
-                      />
-                      <div className="grid grid-cols-3 gap-1 mt-2">
-                        {'789456123-0.'.split('').map((k) => (
-                          <button
-                            key={k}
-                            className={secondary}
-                            onClick={() => {
-                              const v = draft + k;
-                              if (/^-?\d{0,9}(\.\d{0,6})?$/.test(v)) edit(v);
-                            }}
-                          >
-                            {k}
-                          </button>
-                        ))}
-                      </div>
-                      <button
-                        className={secondary + ' mt-1 w-full'}
-                        onClick={() => edit(draft.slice(0, -1))}
-                      >
-                        Backspace
-                      </button>
-                    </div>
-                  )}
-            </div>
-          </div>
-          <footer className="flex gap-2 flex-wrap p-2 border-t text-xs sm:text-sm">
-            {a.done ? (
-              <>
-                <button
-                  className={secondary}
-                  disabled={!i}
-                  onClick={() => go(i - 1)}
-                >
-                  Previous
-                </button>
-                <button
-                  className={primary}
-                  disabled={i === 74}
-                  onClick={() => go(i + 1)}
-                >
-                  Next
-                </button>
-              </>
-            ) : (
-              <>
-                <button
-                  className={secondary}
-                  disabled={!valid}
-                  onClick={() => go(forward, true)}
-                >
-                  Mark for Review &amp; Next
-                </button>
-                <button className={secondary} onClick={() => edit('')}>
-                  Clear Response
-                </button>
-                <button
-                  className={primary}
-                  disabled={!valid}
-                  onClick={() => go(forward, false)}
-                >
-                  Save &amp; Next
-                </button>
-                <button
-                  className={secondary + ' ml-auto'}
-                  onClick={() => setConfirm(true)}
-                >
-                  Submit
-                </button>
-              </>
-            )}
-          </footer>
-        </main>
-        <aside
-          className={
-            (panel ? 'absolute inset-0 z-10 ' : 'hidden ') +
-            'lg:static lg:block lg:w-80 border-l bg-white p-4 overflow-auto'
-          }
-        >
-          <strong>
-            {subjects[section]} · {answered}/75 saved
-          </strong>
-          {['Section A', 'Section B'].map((title, j) => (
-            <div key={title}>
-              <h4 className="mt-4 mb-2 font-semibold">{title}</h4>
-              <div className="grid grid-cols-5 gap-2">
-                {Array.from(
-                  { length: j ? 5 : 20 },
-                  (_, n) => section * 25 + j * 20 + n,
-                ).map((n) => {
-                  const state = stateAt(a, n);
-                  return (
-                    <button
-                      key={n}
-                      aria-label={
-                        'Question ' + (n + 1) + ' ' + statusLabels[state]
-                      }
-                      onClick={() => go(n)}
-                      className={
-                        'border h-10 ' +
-                        palette[state] +
-                        (i === n ? ' ring-2 ring-[#013062] ring-offset-1' : '')
-                      }
-                    >
-                      {n + 1}
-                      {state >= 3 ? '★' : ''}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
-          <div className="mt-5 space-y-2">
-            {statusLabels.map((s, j) => (
-              <div key={s} className="flex gap-2 items-center">
-                <span className={'border text-center w-7 h-6 ' + palette[j]}>
-                  {paper.key.filter((_, n) => stateAt(a, n) === j).length}
-                </span>
-                {s}
-              </div>
-            ))}
-          </div>
-          <p className="mt-4 text-xs">
-            Saved answers marked for review are evaluated.
-          </p>
-        </aside>
-      </div>
-      {confirm && !a.done && (
-        <div className="absolute inset-0 bg-[#013062]/70 flex items-center justify-center p-4">
-          <div className="max-w-md p-6 bg-white space-y-4 rounded-xl">
-            <h2 className="text-xl font-bold">Submit this attempt?</h2>
+      {confirm && !run.done && (
+        <div className="absolute inset-0 bg-[#013062]/70 flex items-center justify-center p-4 z-20">
+          <Card className="p-5 space-y-3">
+            <h2 className="font-bold text-lg">Submit this attempt?</h2>
             <p>
               {answered} saved · {75 - answered} unanswered
             </p>
@@ -565,7 +701,7 @@ function Exam({
                 {
                   Array.from(
                     { length: 25 },
-                    (_, k) => a.responses[j * 25 + k]?.answer,
+                    (_, n) => run.responses[j * 25 + n]?.answer,
                   ).filter(Boolean).length
                 }
                 /25
@@ -573,25 +709,16 @@ function Exam({
             ))}
             {draft !== saved && (
               <strong className="block">
-                Your current edit is unsaved. Return and press Save &amp; Next
-                to include it.
+                Unsaved edit. Return to save it before submitting.
               </strong>
             )}
-            <div className="flex gap-2">
-              <button className={secondary} onClick={() => setConfirm(false)}>
-                Return
-              </button>
-              <button
-                className={primary}
-                onClick={() => {
-                  set({ ...a, done: true });
-                  setConfirm(false);
-                }}
-              >
-                Confirm submission
-              </button>
-            </div>
-          </div>
+            <Button variant="outline" onClick={() => ask(false)}>
+              Return
+            </Button>{' '}
+            <Button disabled={blocked} onClick={() => change('finish')}>
+              Confirm submission
+            </Button>
+          </Card>
         </div>
       )}
     </div>

@@ -1,11 +1,11 @@
 import { NtaSubject, NtaStatus } from '@/lib/ntaLayout';
 
 export const NTA_COLORS: Record<NtaStatus, string> = {
-  'not-visited': 'bg-muted text-foreground',
-  'not-answered': 'bg-red-500 text-white',
-  answered: 'bg-green-600 text-white',
-  marked: 'bg-violet-600 text-white',
-  'answered-marked': 'bg-violet-600 text-white ring-2 ring-inset ring-green-400',
+  'not-visited': 'bg-[#e9e9e9] text-[#013062]',
+  'not-answered': 'bg-white text-[#013062] border-dashed !border-[#013062]',
+  answered: 'bg-[#013062] text-white',
+  marked: 'bg-[#e6eeff] text-[#013062] !rounded-full',
+  'answered-marked': 'bg-[#013062] text-white !rounded-full',
 };
 
 export const NTA_LEGEND: { s: NtaStatus; label: string }[] = [
@@ -58,9 +58,9 @@ export function NtaPalette({ layout, activeSubject, current, statusOf, onPick, b
           </p>
           <div className="grid grid-cols-5 gap-1.5">
             {sec.indices.map((i) => (
-              <button key={i} onClick={() => onPick(i)}
-                className={`${size} rounded border-2 transition-all ${i === current ? 'border-primary scale-110' : 'border-transparent'} ${NTA_COLORS[statusOf(i)]}`}>
-                {i + 1}
+              <button key={i} aria-label={`Question ${i+1} ${NTA_LEGEND.find(l=>l.s===statusOf(i))?.label}`} aria-current={current===i} onClick={() => onPick(i)}
+                className={`${size} rounded border-2 transition-all ${i === current ? 'ring-2 ring-primary ring-offset-2' : 'border-transparent'} ${NTA_COLORS[statusOf(i)]}`}>
+                {i + 1}{statusOf(i).includes("marked")?"★":statusOf(i)==="answered"?"✓":""}
               </button>
             ))}
           </div>
@@ -69,7 +69,7 @@ export function NtaPalette({ layout, activeSubject, current, statusOf, onPick, b
       <div className="space-y-1.5 text-xs pt-2 border-t">
         {NTA_LEGEND.map((l) => (
           <div key={l.s} className="flex items-center gap-2">
-            <div className={`w-4 h-4 rounded shrink-0 ${NTA_COLORS[l.s]}`} />
+            <div className={`w-5 h-5 border rounded shrink-0 flex justify-center ${NTA_COLORS[l.s]}`}>{l.s.includes("marked")?"★":l.s==="answered"?"✓":""}</div>
             <span>{l.label}</span>
           </div>
         ))}

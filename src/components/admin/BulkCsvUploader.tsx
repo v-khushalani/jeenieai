@@ -556,9 +556,7 @@ export function BulkCsvUploader() {
                 ref={imgRef}
                 type="file"
                 multiple
-                // @ts-expect-error non-standard directory attributes
-                webkitdirectory=""
-                directory=""
+                {...{ webkitdirectory: '', directory: '' }}
                 className="hidden"
                 onChange={(e) => handleImageFolder(e.target.files)}
               />

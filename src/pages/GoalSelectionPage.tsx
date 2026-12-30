@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { logger } from '@/utils/logger';
 import { toast } from 'sonner';
-import { getExamDateForGrade } from '@/utils/examTimeline';
+import { getExamDateForGrade, getDaysUntilDate } from '@/utils/examTimeline';
 // GoalChangeWarning removed — goal changes are no longer allowed
 import {
   type TargetExam,
@@ -41,7 +41,7 @@ const GoalSelectionPage = () => {
   // Goal change is no longer allowed — these are kept only for type safety in JSX references below
   
   const redirectCheckedRef = useRef(false);
-  const { getExamDate } = useExamDates();
+  const { getExamDate, loading:datesLoading } = useExamDates();
 
   const GOAL_SAVE_TIMEOUT = 8_000;
 
@@ -157,11 +157,7 @@ const GoalSelectionPage = () => {
     if (selectedExam && selectedGrade) {
       const examDateStr = getExamDateForGradeForSelection(selectedExam);
       if (examDateStr) {
-        const today = new Date();
-        const exam = new Date(examDateStr);
-        const timeDiff = exam.getTime() - today.getTime();
-        const days = Math.ceil(timeDiff / (1000 * 3600 * 24));
-        setDaysRemaining(days > 0 ? days : 0);
+        setDaysRemaining(getDaysUntilDate(examDateStr) ?? 0);
         setExamDate(examDateStr);
       } else {
         setDaysRemaining(0);
@@ -172,7 +168,7 @@ const GoalSelectionPage = () => {
       setExamDate('');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedExam, selectedGrade]);
+  }, [selectedExam, selectedGrade, datesLoading]);
 
   // Handle grade selection: auto-set exam for foundation, advance step
   const handleGradeSelect = (gradeId: number) => {
@@ -257,20 +253,7 @@ const GoalSelectionPage = () => {
       // Optimistic local/session completion flags so ProtectedRoute does not bounce users back.
       setGoalCompletionFlags(selectedExam, selectedGrade);
 
-      let targetExamDate: string | null = null;
-      try {
-        const baseExamDate = getExamDate(selectedExam === 'BOARDS' ? 'Foundation' : selectedExam);
-        if (baseExamDate) {
-          const base = new Date(baseExamDate);
-          if (selectedGrade === 11 && selectedExam !== 'BOARDS') {
-            base.setFullYear(base.getFullYear() + 1);
-          }
-          targetExamDate = base.toISOString().slice(0, 10);
-        }
-      } catch (err) {
-        logger.warn('Failed to derive target exam date:', err);
-      }
-
+      const targetExamDate = getExamDateForGradeForSelection(selectedExam);
       logger.info('Updating profile with:', { ...payload, target_exam_date: targetExamDate });
 
       const profilePatch = {

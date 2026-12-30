@@ -1,3 +1,5 @@
+import {useShiftHistory} from '@/lib/shiftStore';
+import {ShiftHistory} from '@/components/test/ShiftHistory';
 import ShiftMock from '@/components/ShiftMock';
 import { type ScoreSummary } from '@/lib/examScore';
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -54,6 +56,8 @@ const TestPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { user } = useAuth() as any;
+  const archive=useShiftHistory(user?.id);
+  const completed=archive.runs.filter(r=>r.done);
   const testHistoryEnabled = useFeatureFlag('test_history');
   const pyqEnabled = useFeatureFlag('pyq_mode');
   const [loading, setLoading] = useState(false);
@@ -116,7 +120,7 @@ const TestPage: React.FC = () => {
       >
         <span className="flex items-center gap-2">
           <Clock className="w-4 h-4" />
-          Test History ({testHistory.length})
+          Test History ({testHistory.length+completed.length})
         </span>
         <span className="text-xs text-muted-foreground">{showHistory ? '▲ Hide' : '▼ Show'}</span>
       </button>
@@ -129,7 +133,8 @@ const TestPage: React.FC = () => {
 
       {showHistory && (
         <div className="mt-3">
-          {testHistory.length === 0 ? (
+          <ShiftHistory runs={completed}/>
+          {testHistory.length === 0 && !completed.length ? (
             <div className="rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground">
               No tests yet. Start one now and your history will appear here.
             </div>
@@ -884,6 +889,8 @@ const TestPage: React.FC = () => {
     return <LoadingScreen pageName="Tests" />;
   }
 
+  const shiftId=searchParams.get('shift');
+  if(shiftId && user?.id && pyqEnabled)return <ShiftMock key={shiftId} userId={user.id} limit={pyqYearLimit} archive={archive} attemptId={shiftId}/>;
   if (testMode === "pyq") {
     return (
       <div className="mobile-app-shell bg-[#e6eeff]    flex flex-col overflow-hidden">
@@ -939,7 +946,7 @@ const TestPage: React.FC = () => {
                   <Button aria-pressed={shiftMode} variant={shiftMode ? 'default':'outline'} onClick={() => setShiftMode(true)}>Full shift mock</Button>
                   <Button aria-pressed={!shiftMode} variant={!shiftMode ? 'default':'outline'} onClick={() => setShiftMode(false)}>Practice sets</Button>
                 </div>}
-                {shiftMode && pyqExam === 'JEE Mains' ? <ShiftMock userId={user?.id} limit={pyqYearLimit}/> : <>
+                {shiftMode && pyqExam === 'JEE Mains' ? <ShiftMock archive={archive} userId={user?.id} limit={pyqYearLimit}/> : <>
                 {pyqExam && archiveStatus === 'loading' && <p role="status">Loading available years…</p>}
                 {pyqExam && archiveStatus === 'failed' && (
                   <Button variant="outline" onClick={() => setReload(n => n + 1)}>Archive unavailable. Retry</Button>
@@ -1002,6 +1009,8 @@ const TestPage: React.FC = () => {
         <div className="flex-1 min-h-0 overflow-y-auto relative z-10">
           <div className="container mx-auto px-3 sm:px-4 lg:px-8 max-w-7xl min-h-full flex flex-col justify-center py-4 sm:py-6">
 
+            {pyqEnabled && <ShiftHistory runs={archive.runs.filter(r=>!r.done)}/>}
+            {archive.offline && <p role="status">Cloud history unavailable. Showing saved attempts from this device.</p>}
             {!hasProAccess && (
               <div className="mb-4 p-3 sm:p-4 rounded-2xl bg-secondary border border-primary/10 shadow-xs">
                 <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
