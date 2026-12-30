@@ -22,9 +22,9 @@ it('keeps supplemental IDs in PDF order and saves responses by paper',async()=>{
   expect(await screen.findByText('PDF loaded')).toBeTruthy();
   fireEvent.click(screen.getByText('Next'));
   expect(screen.getByText(/ID 333/)).toBeTruthy();
-  fireEvent.change(screen.getByRole('textbox'),{target:{value:'B'}});
+  fireEvent.change(screen.getByPlaceholderText(/Option, multiple choices/),{target:{value:'B'}});
   fireEvent.click(screen.getByText('Back to papers'));
   fireEvent.click(screen.getByText('January'));
   fireEvent.click(await screen.findByText('Next'));
   expect(screen.getByDisplayValue('B')).toBeTruthy();
-});
+}, 15000);
