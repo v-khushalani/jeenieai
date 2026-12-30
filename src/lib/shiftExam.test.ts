@@ -32,3 +32,39 @@ it('handles alternative answers, dropped questions and numerical exceptions', ()
   expect(mark('0', 'NN')).toBe(4);
   expect(mark('0.2', 'NN')).toBe(-1);
 });
+import { analysis, clearResponse } from './shiftExam';
+import { getDaysUntilDate, getExamDateForGrade } from '@/utils/examTimeline';
+it('clears the saved numerical and its review flag immediately', () => {
+  let a = navigate(begin(0), 20, 100);
+  a = navigate(a, 20, 200, { answer: '9', marked: true });
+  a = navigate(clearResponse(a, 300), 25, 400);
+  expect(a.responses[20]).toEqual({ answer: '', marked: false });
+  expect(score(a, Array(75).fill('65')).total).toBe(0);
+});
+it('does not accept clearing after expiration', () => {
+  const a = navigate(begin(0), 0, 5, { answer: '3', marked: true });
+  expect(clearResponse(a, duration).responses[0].answer).toBe('3');
+});
+it('keeps dropped questions out of accuracy', () => {
+  const a = navigate(begin(0), 1, 50, { answer: '1', marked: true });
+  const keys = Array(75).fill('D');
+  keys[0] = '2';
+  const stats = analysis(a, keys, Array(75).fill(100));
+  expect(stats[0]).toMatchObject({
+    accuracy: 0,
+    time: 2500,
+    wrong: [0],
+    skipped: [],
+  });
+  expect(stats[2].accuracy).toBeNull();
+});
+it('respects the Indian midnight boundary without grade offsets', () => {
+  expect(
+    getDaysUntilDate('2027-01-01', Date.parse('2026-12-31T18:29:59Z')),
+  ).toBe(1);
+  expect(getDaysUntilDate('2027-01-01', Date.parse('2026-12-31T18:30Z'))).toBe(
+    0,
+  );
+  expect(getExamDateForGrade('2099-01-01', 11)).toBe('2099-01-01');
+  expect(getExamDateForGrade('2001-01-01', 12)).toBeNull();
+});

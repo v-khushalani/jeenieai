@@ -20,6 +20,18 @@ export type Database = {
         Update: never
         Relationships: []
       }
+      shift_attempts: {
+        Row: {user_id:string;id:string;paper:string;state:Json;revision:string;created_at:string}
+        Insert: {user_id:string;id:string;paper:string;state:Json;revision:string}
+        Update: {state:Json;revision:string}
+        Relationships: []
+      }
+      student_exam_targets: {
+        Row: {user_id:string;exam:string;target_date:string}
+        Insert: {user_id:string;exam:string;target_date:string}
+        Update: {target_date:string}
+        Relationships: []
+      }
       pyq_originals: {
         Row: { exam: string; year: number; session: string; sha256: string; pages: number; url: string; incomplete: boolean; stored: boolean; question_ids: string[] }
         Insert: never

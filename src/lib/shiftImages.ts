@@ -49,6 +49,7 @@ export async function shiftImages(
   bytes: ArrayBuffer,
   hash: string,
   bilingual: boolean,
+  progress?: (percent: number) => void,
 ) {
   const digest = await crypto.subtle.digest('SHA-256', bytes);
   if (
@@ -79,6 +80,7 @@ export async function shiftImages(
         } else if (op === OPS.paintInlineImageXObject) frames.push(encode(arg));
       }
       page.cleanup();
+      progress?.(Math.round((i * 100) / doc.numPages));
     }
   } finally {
     await task.destroy();

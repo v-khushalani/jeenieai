@@ -1,3 +1,5 @@
+import {useShiftHistory} from '@/lib/shiftStore';
+import {ShiftHistory} from '@/components/test/ShiftHistory';
 import { type ScoreSummary } from '@/lib/examScore';
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -40,12 +42,15 @@ const PAGE_SIZE = 15;
 const TestHistoryPage = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const archive=useShiftHistory(user?.id);
+
   const [tests, setTests] = useState<TestRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
   const [totalCount, setTotalCount] = useState(0);
   const [filter, setFilter] = useState<'all' | 'solo' | 'group'>('all');
 
+  const shifts=filter==="group"?[]:archive.runs.filter(r=>r.done);
   const loadTests = useCallback(async () => {
     if (!user) return;
     setLoading(true);
@@ -125,10 +130,13 @@ const TestHistoryPage = () => {
           </Button>
           <div>
             <h1 className="text-xl font-bold">Test History</h1>
-            <p className="text-sm text-muted-foreground">{totalCount} tests completed</p>
+            <p className="text-sm text-muted-foreground">{totalCount+shifts.length} tests completed</p>
           </div>
         </div>
 
+        {archive.offline&&<p>Cloud history unavailable. Showing local shift results.</p>}
+        <ShiftHistory runs={shifts}/>
+        <h2 className="font-semibold mb-2">Other tests</h2>
         {/* Summary Cards */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
           <Card>
@@ -214,7 +222,7 @@ const TestHistoryPage = () => {
           {tests.length === 0 && !loading && (
             <Card>
               <CardContent className="p-8 text-center text-muted-foreground">
-                No tests found. Start practicing to build your history!
+                No other tests found.
               </CardContent>
             </Card>
           )}
