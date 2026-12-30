@@ -14,6 +14,12 @@ export type Database = {
   }
   public: {
     Tables: {
+      pyq_practice_copies: {
+        Row: { exam: string; year: number; session: string; sha256: string; pages: number; url: string; status: string; question_ids: string[] }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
       pyq_originals: {
         Row: { exam: string; year: number; session: string; sha256: string; pages: number; url: string; incomplete: boolean; stored: boolean; question_ids: string[] }
         Insert: never
