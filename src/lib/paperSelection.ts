@@ -13,7 +13,7 @@ export interface Entry {
   is_pyq: boolean | null; pyq_year: number | null; year: number | null;
   pyq_session: string | null; pyq_exam: string | null; content_hash: string | null;
 }
-export interface PaperSet { year: number; session: string; ids: string[] }
+export interface PaperSet { hash?: string; year: number; session: string; ids: string[] }
 
 function matches(q: Entry, pattern: ExamPattern) {
   const aliases = examNames[pattern.name] || [];

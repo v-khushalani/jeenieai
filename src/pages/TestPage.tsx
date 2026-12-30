@@ -1,3 +1,4 @@
+import {catalogFor} from '@/lib/jeePaper';
 import {useShiftHistory} from '@/lib/shiftStore';
 import {ShiftHistory} from '@/components/test/ShiftHistory';
 import ShiftMock from '@/components/ShiftMock';
@@ -57,13 +58,16 @@ const TestPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const { user } = useAuth() as any;
   const archive=useShiftHistory(user?.id);
+  const draft=safeLocalStorage.getJSON<{ownerId?:string;paperHash?:string;title?:string;sessionId?:string}|null>('currentTest',null);
+  const resumePaper=draft?.ownerId===user?.id && draft?.paperHash && draft.sessionId ? draft : null;
+  const starting=React.useRef(false);
   const completed=archive.runs.filter(r=>r.done);
   const testHistoryEnabled = useFeatureFlag('test_history');
   const pyqEnabled = useFeatureFlag('pyq_mode');
   const [loading, setLoading] = useState(false);
   const [testMode, setTestMode] = useState<string>('');
   const [pyqExam, setPyqExam] = useState<string>('');
-  const [shiftMode, setShiftMode] = useState(true);
+
   const [pyqYear, setPyqYear] = useState<string>('');
   const [isPremium, setIsPremium] = useState<boolean>(false);
   const [usageChecked, setUsageChecked] = useState<boolean>(false);
@@ -91,14 +95,20 @@ const TestPage: React.FC = () => {
   const [session, setSession] = useState('');
   const [archiveStatus, setArchiveStatus] = useState<'loading'|'failed'|'ready'>('loading');
   const [reload, setReload] = useState(0);
+  const requested=searchParams.get('paper');
+  useEffect(()=>{
+    if(!requested || !pyqEnabled || !catalogFor('JEE Mains',pyqYearLimit).some(p=>p.hash===requested))return;
+    setPyqExam('JEE Mains');
+    setTestMode('pyq');
+  },[requested,pyqEnabled,pyqYearLimit]);
   const pyqYears = [...new Set(papers.map(p => String(p.year)))];
   const sessions = papers.filter(p => String(p.year) === pyqYear);
   const chosen = sessions.find(p => p.session === session);
-  const minutes = chosen ? Math.max(1, Math.ceil(chosen.ids.length * getExamPattern(pyqExam).duration /
+  const minutes = chosen?.hash ? 180 : chosen ? Math.max(1, Math.ceil(chosen.ids.length * getExamPattern(pyqExam).duration /
     getExamPattern(pyqExam).totalQuestions)) : 0;
 
   useEffect(() => {
-    if ((shiftMode && pyqExam === 'JEE Mains') || testMode !== 'pyq' || !pyqExam || !pyqEnabled) return;
+    if (testMode !== 'pyq' || !pyqExam || !pyqEnabled) return;
     let cancelled = false;
     setArchiveStatus('loading');
     setPapers([]);
@@ -107,10 +117,12 @@ const TestPage: React.FC = () => {
     pastPapers(getExamPattern(pyqExam), pyqYearLimit).then(rows => {
       if (cancelled) return;
       setPapers(rows);
+      const target=rows.find(p=>p.hash && p.hash===requested);
+      if(target){setPyqYear(String(target.year));setSession(target.session);}
       setArchiveStatus('ready');
     }).catch(() => { if (!cancelled) setArchiveStatus('failed'); });
     return () => { cancelled = true; };
-  }, [shiftMode, testMode, pyqExam, pyqYearLimit, pyqEnabled, reload]);
+  }, [testMode, pyqExam, pyqYearLimit, pyqEnabled, reload,requested]);
 
   const testHistorySection = () => (
     <div className="mb-6 p-4 rounded-2xl border border-border bg-card/60 shadow-xs">
@@ -189,11 +201,11 @@ const TestPage: React.FC = () => {
                       <Button
                         size="sm"
                         variant="ghost"
-                        disabled={isLocalOnly}
+                        disabled={isLocalOnly || (statusLabel==='in_progress' && resumePaper?.sessionId!==session.id)}
                         className="text-xs h-7 px-2"
-                        onClick={() => navigate(`/test-results/${session.id}`)}
+                        onClick={() => navigate(statusLabel==='in_progress'?'/test-attempt':`/test-results/${session.id}`)}
                       >
-                        {isLocalOnly ? 'Sync Pending' : 'View'}
+                        {isLocalOnly ? 'Sync Pending' : statusLabel==='in_progress' ? resumePaper?.sessionId===session.id ? 'Resume':'In progress' : 'View'}
                       </Button>
                     </div>
                   </div>
@@ -537,6 +549,14 @@ const TestPage: React.FC = () => {
   };
 
   const startTest = async (mode = testMode) => {
+    if(starting.current)return;
+    if(resumePaper){toast.info('Resume your current paper before starting another.');navigate('/test-attempt');return;}
+    starting.current=true;
+    try { await launchTest(mode); }
+    catch {toast.dismiss(); toast.error('Could not start the test. Please retry.');setLoading(false);}
+    finally {starting.current=false;}
+  };
+  const launchTest = async (mode:string) => {
     const { data: { user } } = await supabase.auth.getUser();
 
     if (!user) {
@@ -590,7 +610,7 @@ const TestPage: React.FC = () => {
         return;
       }
       setLoading(true);
-      toast.loading("Preparing your PYQ practice set...");
+      toast.loading("Preparing questions and checking diagrams…");
 
       try {
         const { data: { user } } = await supabase.auth.getUser();
@@ -601,7 +621,7 @@ const TestPage: React.FC = () => {
         }
 
         const allSelected = await pastPaper(getExamPattern(pyqExam), chosen);
-        const title = `${pyqExam} ${pyqYear} · ${chosen.session} · PYQ Practice`;
+        const title = `${pyqExam} ${pyqYear} · ${chosen.session} · PYQ ${chosen.hash ? "Mock" : "Practice"}`;
 
         const reservedSessionId = await reserveSessionOrProceedLocally(
           user.id,
@@ -609,12 +629,14 @@ const TestPage: React.FC = () => {
           allSelected.length,
           title,
           allSelected.map(question => question.id),
+          !!chosen.hash,
         );
 
         const testSession = {
           id: Date.now().toString(),
           title,
           questions: allSelected,
+          ownerId:user.id, paperHash:chosen.hash,
           duration: minutes,
           startTime: new Date().toISOString(),
           examPattern: pyqExam,
@@ -626,7 +648,7 @@ const TestPage: React.FC = () => {
         const nextMonthlyUsage = UserLimitsService.recordMonthlyTestUsage(user.id);
         setMonthlyTestsUsed(nextMonthlyUsage);
         toast.dismiss();
-        toast.success(`PYQ practice started with ${allSelected.length} questions!`);
+        toast.success(`PYQ test started with ${allSelected.length} questions!`);
         navigate('/test-attempt', { state: { currentTest: testSession } });
       } catch (error) {
         logger.error('Error starting PYQ test:', error);
@@ -901,6 +923,7 @@ const TestPage: React.FC = () => {
               variant="outline"
               className="mb-4 sm:mb-6 border-2 border-[#013062] text-sm"
               onClick={() => {
+                if(loading)return;
                 setTestMode("");
                 setPyqExam("");
                 setPyqYear("");
@@ -920,7 +943,7 @@ const TestPage: React.FC = () => {
                 </CardTitle>
                 <p className="text-muted-foreground mt-2 flex items-center gap-2 text-xs sm:text-base">
                   
-                  Reattempt a JEE Main shift under exam conditions or choose a shorter practice set.
+                  Select your exam, year and paper. Review your answers after submission.
                 </p>
               </CardHeader>
               <CardContent className="p-4 sm:p-6 space-y-6">
@@ -936,17 +959,12 @@ const TestPage: React.FC = () => {
                     selected={pyqExam}
                     onSelect={exam => {
                       if (exam !== pyqExam && !loading) {
-                        setShiftMode(true); setPapers([]); setPyqExam(exam); setPyqYear(''); setSession('');
+                        setPapers([]); setPyqExam(exam); setPyqYear(''); setSession('');
                       }
                     }}
                   />
                 </div>
 
-                {pyqExam === 'JEE Mains' && <div className="flex gap-2">
-                  <Button aria-pressed={shiftMode} variant={shiftMode ? 'default':'outline'} onClick={() => setShiftMode(true)}>Full shift mock</Button>
-                  <Button aria-pressed={!shiftMode} variant={!shiftMode ? 'default':'outline'} onClick={() => setShiftMode(false)}>Practice sets</Button>
-                </div>}
-                {shiftMode && pyqExam === 'JEE Mains' ? <ShiftMock archive={archive} userId={user?.id} limit={pyqYearLimit}/> : <>
                 {pyqExam && archiveStatus === 'loading' && <p role="status">Loading available years…</p>}
                 {pyqExam && archiveStatus === 'failed' && (
                   <Button variant="outline" onClick={() => setReload(n => n + 1)}>Archive unavailable. Retry</Button>
@@ -979,16 +997,21 @@ const TestPage: React.FC = () => {
                     </Select>
                   </div>}
                   {chosen && <div className="rounded-xl bg-[#e6eeff] text-[#013062] p-4 text-sm">
-                    <strong>{chosen.ids.length} questions available · {minutes} min · Practice</strong>
+                     {chosen.hash ? <>
+                      <strong>{chosen.ids.length} questions · {minutes} min · {pyqExam==='JEE Advanced'?180:300} marks</strong>
+                      <p className="mt-1">{pyqExam==='JEE Advanced'?
+                        'Each subject has four sections. Single correct +3/−1, multiple correct +4/−2 with partial credit, numerical +4/0, matching +4/−1. Round numerical answers to two decimal places when needed.' :
+                        'Each subject has 20 multiple-choice and 5 integer questions. Correct +4, incorrect −1, skipped 0. Official key exceptions apply.'}</p>
+                      {chosen.session.includes('Jan') && <p>Archived copy · NTA final key</p>}
+                    </> : <><strong>{chosen.ids.length} questions available · {minutes} min · Practice</strong>
                     <p className="mt-1">Includes available questions only. Original order and completeness are unverified.
-                      Practice scoring {pyqExam === 'MH-CET' ? 'uses subject marks without penalties' : 'uses +4 / −1 without partial credit'}.</p>
+                      Practice scoring {pyqExam === 'MH-CET' ? 'uses subject marks without penalties' : 'uses +4 / −1 without partial credit'}.</p></>}
                   </div>}
                   <Button className="w-full bg-[#013062] text-white" disabled={!chosen || loading || freeTestQuotaPending || freeTestQuotaReached}
                     onClick={() => startTest('pyq')}>
-                    <Play className="w-4 h-4 mr-2" /> Start PYQ practice
+                    <Play className="w-4 h-4 mr-2" /> {loading?'Preparing paper…':chosen?.hash?'Start PYQ mock test':'Start PYQ practice'}
                   </Button>
                 </> : <p role="status">No archived questions for this exam yet. Please select another exam.</p>)}
-                </>}
               </CardContent>
             </Card>
           </div>
@@ -1009,6 +1032,7 @@ const TestPage: React.FC = () => {
         <div className="flex-1 min-h-0 overflow-y-auto relative z-10">
           <div className="container mx-auto px-3 sm:px-4 lg:px-8 max-w-7xl min-h-full flex flex-col justify-center py-4 sm:py-6">
 
+            {resumePaper && <Button className="mb-4" onClick={()=>navigate('/test-attempt')}>Resume {resumePaper.title}</Button>}
             {pyqEnabled && <ShiftHistory runs={archive.runs.filter(r=>!r.done)}/>}
             {archive.offline && <p role="status">Cloud history unavailable. Showing saved attempts from this device.</p>}
             {!hasProAccess && (
@@ -1247,7 +1271,7 @@ const TestPage: React.FC = () => {
                   className="group relative overflow-hidden rounded-2xl bg-white border-2 border-[#013062] hover:border-[#013062] hover:scale-105 transition-all duration-300 cursor-pointer shadow-lg hover:shadow-xl  "
                   onClick={() => {
                     if (freeTestQuotaPending) return;
-                    setShiftMode(true); setTestMode('pyq');
+                    setTestMode('pyq');
                   }}
                 >
                   <div className="absolute top-3 right-3 sm:top-4 sm:right-4 z-10">
@@ -1263,7 +1287,7 @@ const TestPage: React.FC = () => {
                     </div>
 
                     <h3 className="text-lg sm:text-2xl font-bold mb-2 text-foreground">PYQ Mock Tests</h3>
-                    <p className="text-sm text-muted-foreground mb-4">Timed JEE Main shifts with scores and review, plus shorter practice sets.</p>
+                    <p className="text-sm text-muted-foreground mb-4">Reattempt previous papers with timed questions, scoring and detailed review.</p>
 
                     <Button className="w-full bg-[#013062] hover:bg-[#013062]/90 text-white font-semibold py-2 sm:py-3 rounded-xl shadow-md transition-all duration-300 text-sm sm:text-base">
                       <Calendar className="w-4 h-4 mr-2" />

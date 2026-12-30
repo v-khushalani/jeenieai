@@ -95,3 +95,48 @@ export async function shiftImages(
     return images;
   });
 }
+
+// Official Advanced 2025 Paper 1 (English). Each rect ends at a table
+// border before the printed key. Never show a full page as a fallback.
+export async function advancedImages(bytes:ArrayBuffer, hash:string, boxes:number[][]) {
+  const digest=await crypto.subtle.digest('SHA-256',bytes);
+  if(Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('')!==hash)
+    throw Error('Source changed');
+  const task=getDocument({data:new Uint8Array(bytes),isEvalSupported:false});
+  const out:string[][]=[];
+  const canvas=document.createElement('canvas');
+  try {
+    const doc=await task.promise;
+    if(doc.numPages!==31) throw Error('Unexpected paper');
+    let last=-1;
+    const cut=(x:number,y:number,end:number,b:number)=>{
+      const copy=document.createElement('canvas');
+      copy.width=end-x-3;
+      copy.height=b-y-3;
+      const ctx=copy.getContext('2d')!;
+      ctx.drawImage(canvas,x+2,y+2,copy.width,copy.height,0,0,copy.width,copy.height);
+      const pixels=ctx.getImageData(0,0,copy.width,copy.height).data;
+      if(!pixels.some((v,i)=>i%4===0 && v<150)) throw Error('Empty region');
+      return copy.toDataURL();
+    };
+    for(const [pageNo,y,b,...rows] of boxes) {
+      if(last!==pageNo) {
+        const page=await doc.getPage(pageNo+1);
+        const viewport=page.getViewport({scale:2});
+        if(Math.abs(viewport.width-1191)>1||Math.abs(viewport.height-1684)>1)throw Error('Unexpected page size');
+        canvas.width=1191;canvas.height=1684;
+        await page.render({canvasContext:canvas.getContext('2d')!,viewport}).promise;
+        page.cleanup();
+        last=pageNo;
+      }
+      const images=[cut(pageNo===23?175:186,y,1093,b)];
+      const cols=rows.length===2?[[246,402],[459,629],[686,856],[913,1091]]:
+        rows.length===3?[[246,629],[686,1091]]:[[246,1091]];
+      const dx=pageNo===23?-11:0;
+      for(let r=1;r<rows.length;r++) for(const [x,end] of cols)
+        images.push(cut(x+dx,rows[r-1],end+dx,rows[r]));
+      out.push(images);
+    }
+    return out;
+  } finally { canvas.width=0; await task.destroy(); }
+}

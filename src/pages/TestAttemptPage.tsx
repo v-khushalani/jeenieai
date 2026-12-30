@@ -1,3 +1,5 @@
+import { PaperImage,usePaperMedia } from '@/components/test/PaperMedia';
+import { evaluatePaper,paperByHash,rules } from '@/lib/jeePaper';
 import { snapshot, examScore } from '@/lib/examScore';
 import { evaluateTest, validationClient } from '@/lib/testEvaluation';
 import React, { useState, useEffect } from "react";
@@ -67,6 +69,7 @@ const encodeNumerical = (v: string | number) => `NUM:${v}`;
 const isNumericalSel = (s: string) => typeof s === 'string' && s.startsWith('NUM:');
 
 interface TestSession {
+  paperHash?:string; ownerId?:string;
   id: string;
   title: string;
   subject?: string;
@@ -104,9 +107,11 @@ const TestAttemptPage = () => {
   const { user, isAuthenticated } = useAuth();
 
   const [testSession, setTestSession] = useState<TestSession | null>(null);
+  const media=usePaperMedia(testSession?.paperHash);
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
   const [userAnswers, setUserAnswers] = useState<{ [key: string]: UserAnswer }>({});
   const [timeRemaining, setTimeRemaining] = useState(0);
+  const [zoomed,setZoomed]=useState(false);
   const [questionStartTime, setQuestionStartTime] = useState(Date.now());
   const [showExitDialog, setShowExitDialog] = useState(false);
   const [testSubmitted, setTestSubmitted] = useState(false);
@@ -176,6 +181,7 @@ const TestAttemptPage = () => {
       }
       setStorageWarning(!safeLocalStorage.setItem('currentTest', JSON.stringify(paper)));
       setUserAnswers(saved?.answers ?? {});
+      setCurrentQuestionIndex(saved?.index>=0 && saved.index<paper.questions.length ? saved.index : 0);
       setPending(!!saved?.locked);
       setTestSubmitted(!!saved?.locked);
       setTimeRemaining(Math.max(0, Math.ceil((end - Date.now()) / 1000)));
@@ -190,10 +196,10 @@ const TestAttemptPage = () => {
 
   useEffect(() => {
     if (!testSession || !user?.id || testSubmitted || submitting.current) return;
-    if (!safeLocalStorage.setItem(draftKey(user.id, testSession), JSON.stringify({ answers: userAnswers }))) {
+    if (!safeLocalStorage.setItem(draftKey(user.id, testSession), JSON.stringify({ answers: userAnswers,index:currentQuestionIndex }))) {
       setStorageWarning(true);
     }
-  }, [testSession, user?.id, testSubmitted, userAnswers]);
+  }, [testSession, user?.id, testSubmitted, userAnswers,currentQuestionIndex]);
 
   useEffect(() => {
     if (!testSession || testSubmitted || !user?.id) return;
@@ -316,6 +322,7 @@ const TestAttemptPage = () => {
           : Math.max(currentQuestionIndex - 1, 0);
     }
 
+    setZoomed(false);
     setCurrentQuestionIndex(newIndex);
     setQuestionStartTime(Date.now());
   };
@@ -344,13 +351,14 @@ const TestAttemptPage = () => {
         async answer => supabase.rpc('validate_practice_answer', answer)
           .abortSignal(timeout(15000)),
       );
-      const results = await evaluateTest(testSession.questions, userAnswers, validate);
-      const answered = results.filter(r => r.selectedOption);
+      const results = testSession.paperHash ? evaluatePaper(testSession.paperHash,testSession.questions,userAnswers) : await evaluateTest(testSession.questions, userAnswers, validate);
+      const answered = results.filter(r => r.selectedOption && !('dropped' in r && r.dropped));
       const correctAnswers = answered.filter(r => r.isCorrect).length;
       const totalAnswered = answered.length;
-      const totalTimeSpent = answered.reduce((total, r) => total + r.timeSpent, 0);
+      const totalTimeSpent = testSession.paperHash ? Math.max(0,Math.min(testSession.duration*60,Math.floor((Date.now()-Date.parse(testSession.startTime))/1000))) : answered.reduce((total, r) => total + r.timeSpent, 0);
 
       const paper = snapshot(results, testSession.examPattern, testSession.plannerTaskId);
+      if(testSession.paperHash)paper.paperHash=testSession.paperHash;
       const summary = examScore(paper.rows, paper.exam);
       const percentage = summary.accuracy;
       let syncPending = false;
@@ -450,6 +458,7 @@ const TestAttemptPage = () => {
         "testResults",
         JSON.stringify({
           scoreSummary: summary,
+          paperHash:testSession.paperHash,ownerId:user.id,
           testTitle: testSession.title,
           totalQuestions: testSession.questions.length,
           answeredQuestions: totalAnswered,
@@ -524,6 +533,8 @@ const TestAttemptPage = () => {
     );
   }
 
+  if(media.status)return media.status;
+  const frame=media.rows?.[currentQuestionIndex];
   const currentQuestion = testSession.questions[currentQuestionIndex];
   
   // Guard against empty questions array
@@ -546,7 +557,8 @@ const TestAttemptPage = () => {
   const activeSubject = normalizeSubjectName((currentQuestion as any).subject) || 'General';
   const activeSection = ntaLayout.find((s) => s.subject === activeSubject)?.sections
     .find((sec) => sec.indices.includes(currentQuestionIndex))?.label;
-  const ntaMarking = getSubjectMarking(testSession.examPattern, activeSubject);
+  const sourcePaper=paperByHash(testSession.paperHash);
+  const ntaMarking = sourcePaper?rules(sourcePaper,currentQuestionIndex):getSubjectMarking(testSession.examPattern, activeSubject);
   const ntaStatusOf = (i: number) => ntaStatus(userAnswers[testSession.questions[i].id]);
 
   return (
@@ -618,12 +630,12 @@ const TestAttemptPage = () => {
         <div className="container mx-auto px-3 sm:px-4 h-full py-2 sm:py-4">
           <div className="grid lg:grid-cols-4 gap-3 sm:gap-4 h-full">
             {/* Question Panel */}
-            <div className="lg:col-span-3 flex flex-col min-h-0 overflow-hidden">
+            <div className="lg:col-span-3 flex flex-col min-h-0 min-w-0 overflow-hidden">
               {isNta && (
                 <NtaSubjectTabs layout={ntaLayout} activeSubject={activeSubject} onPick={navigateQuestion} />
               )}
               {/* Question Card */}
-              <Card className="flex-1 overflow-y-auto min-h-0 mb-0 dark:bg-slate-900 dark:border-slate-700">
+              <Card key={currentQuestion.id} className="flex-1 overflow-y-auto min-h-0 mb-0 dark:bg-slate-900 dark:border-slate-700">
                 <CardHeader className="pb-2 sm:pb-3 sticky top-0 bg-card z-5 border-b">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2 flex-wrap">
@@ -637,12 +649,13 @@ const TestAttemptPage = () => {
                         </>
                       )}
                     </div>
+                    {frame && <Button size="sm" variant="outline" aria-pressed={zoomed} onClick={()=>setZoomed(!zoomed)}>{zoomed?"Fit":"Zoom"}</Button>}
                     {reportsEnabled && <ReportButton onClick={() => setReportingQuestionId(currentQuestion.id)} />}
                   </div>
                 </CardHeader>
-                <CardContent className="pt-3">
+                <CardContent className={zoomed?"pt-3 min-w-[960px]":"pt-3"}>
                   <div className="text-sm sm:text-base leading-relaxed mb-4">
-                    <MathDisplay text={currentQuestion.question_text || currentQuestion.question} />
+                    {frame?<PaperImage row={frame}/>:<MathDisplay text={currentQuestion.question_text || currentQuestion.question} />}
                   </div>
 
                   {currentQuestion.question_image_url && (
@@ -694,7 +707,7 @@ const TestAttemptPage = () => {
                     return (
                       <>
                         {isMulti && (
-                          <p className="text-xs text-muted-foreground mb-2">Select all correct options</p>
+                          <p className="text-xs text-muted-foreground mb-2">Select all correct options{sourcePaper?' · +1 per correct choice in a proper subset, −2 for any wrong choice':''}</p>
                         )}
                         <div className="space-y-2 sm:space-y-3">
                           {["A", "B", "C", "D"].map((option) => {
@@ -724,8 +737,8 @@ const TestAttemptPage = () => {
                                   >
                                     {isSelected && isMulti ? '✓' : option}
                                   </div>
-                                  <span className="text-sm sm:text-base">
-                                    <MathDisplay text={optionText} />
+                                  <span className="text-sm sm:text-base min-w-0">
+                                    {frame?<PaperImage row={frame} option={option}/>:<MathDisplay text={optionText} />}
                                   </span>
                                 </div>
                               </button>
@@ -769,7 +782,7 @@ const TestAttemptPage = () => {
                     onClick={() => handleAnswerSelect("")}
                     variant="outline"
                     size="sm"
-                    className="text-xs sm:text-sm hidden sm:flex min-w-[72px]"
+                    className="text-xs sm:text-sm flex"
                   >
                     Clear
                   </Button>

@@ -136,7 +136,7 @@ export default function ShiftMock({
           paper={paper}
           images={images}
           close={close}
-          restart={() => start(paper)}
+          restart={() => route('/tests?paper='+paper.hash,{replace:true})}
         />,
         document.body,
       );

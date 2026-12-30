@@ -6,7 +6,7 @@ import { normalizeSubjectName } from '@/config/examPatterns';
 
 export type NtaStatus = 'not-visited' | 'not-answered' | 'answered' | 'marked' | 'answered-marked';
 
-interface QLike { subject?: string | null; question_type?: string | null }
+interface QLike { section?: string; subject?: string | null; question_type?: string | null }
 
 export const isNumericalType = (t?: string | null) =>
   t === 'numerical_int' || t === 'numerical_decimal' || t === 'numerical';
@@ -22,7 +22,7 @@ export function orderForNta<T extends QLike>(questions: T[], subjects: string[])
     .sort((a, b) => a.r - b.r || a.i - b.i).map((x) => x.q);
 }
 
-export interface NtaSection { label: 'Section A' | 'Section B'; indices: number[] }
+export interface NtaSection { label: string; indices: number[] }
 export interface NtaSubject { subject: string; sections: NtaSection[] }
 
 /** Group (already ordered) questions by subject → section, keeping global indices. */
@@ -32,7 +32,7 @@ export function buildNtaLayout<T extends QLike>(questions: T[]): NtaSubject[] {
     const subject = normalizeSubjectName(q.subject) || 'General';
     let s = out.find((x) => x.subject === subject);
     if (!s) { s = { subject, sections: [] }; out.push(s); }
-    const label = isNumericalType(q.question_type) ? 'Section B' : 'Section A';
+    const label = q.section || (isNumericalType(q.question_type) ? 'Section B' : 'Section A');
     let sec = s.sections.find((x) => x.label === label);
     if (!sec) { sec = { label, indices: [] }; s.sections.push(sec); }
     sec.indices.push(idx);
