@@ -17,7 +17,7 @@ export function rules(p: Shift, i: number) {
   return {
     subject: subjects[Math.floor(i/(adv ? 16 : 25))],
     section: adv ? 'Section '+section : section===1?'Section A':'Section B',
-    question_type: numeric ? adv ? 'numerical_decimal' : 'numerical_int' : multi ? 'multi_correct' : 'single_correct',
+    question_type: numeric ? (adv || p.key[i].includes('.')) ? 'numerical_decimal' : 'numerical_int' : multi ? 'multi_correct' : 'single_correct',
     correctMarks: adv && section === 1 ? 3 : 4,
     incorrectMarks: adv && numeric ? 0 : multi ? -2 : -1,
   };
@@ -55,7 +55,7 @@ export function grade(p:Shift,i:number,answer:string) {
   if(key==='D' && !isAdvanced(p)) return {points:4,maximum:4,dropped:true,correctOption:'Dropped (+4)',isCorrect:false};
   if(answer){
     if(!isAdvanced(p)){
-      const code=numeric ? valid && Number.isInteger(Number(value)) ? value : 'invalid' : String('ABCD'.indexOf(answer)+1);
+      const code=numeric ? valid && (question_type === "numerical_decimal" || Number.isInteger(Number(value))) ? value : 'invalid' : String('ABCD'.indexOf(answer)+1);
       points=mark(code,key);
     }else if(numeric){
       const ok=valid && key.split('|').some(pair=>{
