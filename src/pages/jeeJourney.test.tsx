@@ -54,5 +54,10 @@ it.each([catalog[0],catalog[catalog.length-1]])('attempt, reload, submit, review
   mount('/test-results/cloud');
   fireEvent.click(await screen.findByText('View Details'));
   await waitFor(()=>expect(screen.getAllByAltText('Question and diagrams')).toHaveLength(p.key.length));
-  if(adv)expect(screen.getByText('+1 mark')).toBeTruthy();
+  expect(screen.getAllByText('Your Answer:')).toHaveLength(adv?30:60);
+  expect(screen.getAllByText('Your Answer')).toHaveLength(adv?18:15);
+  if(adv){
+    expect(screen.getByText('+1 mark')).toBeTruthy();
+    expect(screen.getByText(/1 partial-credit response[.]/)).toBeTruthy();
+  }
 },20000);

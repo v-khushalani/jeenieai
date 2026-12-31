@@ -351,7 +351,7 @@ _Powered by JEEnie — AI-Powered JEE/NEET Prep_
                 <XCircle className="w-6 h-6 sm:w-8 sm:h-8 md:w-10 md:h-10 mx-auto mb-2 sm:mb-3 text-red-600" />
                 <div className="text-xl sm:text-2xl font-bold mb-0.5 sm:mb-1 text-red-700">{stats?.incorrectAnswers}</div>
                 <div className="text-xs sm:text-sm text-muted-foreground mb-0.5 sm:mb-1">Incorrect</div>
-                <div className="text-xs text-red-700 font-medium">{stats?.penalty} marks</div>
+                <div className="text-xs text-red-700 font-medium">{stats?.penalty} {stats?.penalty===-1?'mark':'marks'}</div>
               </CardContent>
             </Card>
 
@@ -365,8 +365,8 @@ _Powered by JEEnie — AI-Powered JEE/NEET Prep_
             </Card>
           </div>
 
-          {!!stats?.partial && <p className="mb-3 text-sm">{stats.partial} partial-credit responses. Accuracy counts fully correct answers only.</p>}
-          {!!stats?.dropped && <p className="mb-3 text-sm">{stats.dropped} dropped questions received full marks and are excluded from accuracy.</p>}
+          {!!stats?.partial && <p className="mb-3 text-sm">{stats.partial} partial-credit {stats.partial===1?'response':'responses'}. Accuracy counts fully correct answers only.</p>}
+          {!!stats?.dropped && <p className="mb-3 text-sm">{stats.dropped} dropped {stats.dropped===1?'question':'questions'} received full marks. Accuracy excludes dropped questions.</p>}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6 md:gap-8">
             <div className="lg:col-span-2 space-y-6">
               {/* Performance Breakdown */}
@@ -493,7 +493,7 @@ _Powered by JEEnie — AI-Powered JEE/NEET Prep_
                                 )}
 
                                 {isNumerical ? (
-                                  <div className="grid sm:grid-cols-2 gap-2 mb-3">
+                                  <div className="grid sm:grid-cols-2 gap-2 mb-3 break-words">
                                     <div className="rounded-lg border border-border p-3 bg-background">
                                       <p className="text-[10px] uppercase text-muted-foreground mb-1">Your Answer</p>
                                       <p className="text-sm font-medium">{userDisplay}</p>
@@ -527,9 +527,11 @@ _Powered by JEEnie — AI-Powered JEE/NEET Prep_
                                   </div>
                                 )}
 
-                                <div className="grid grid-cols-3 gap-4 text-sm">
+                                <div className="grid gap-2 text-sm sm:grid-cols-3">
+                                  {!isNumerical && <>
                                   <div><span className="text-muted-foreground">Your Answer: </span><span className="font-medium">{userDisplay}</span></div>
                                   <div><span className="text-muted-foreground">Correct Answer: </span><span className="font-medium text-green-600">{correctDisplay}</span></div>
+                                  </>}
                                   <div><span className="text-muted-foreground">Time: </span><span className="font-medium">{result.timeSpent}s</span></div>
                                 </div>
 

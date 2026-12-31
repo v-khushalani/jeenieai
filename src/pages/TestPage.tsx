@@ -108,7 +108,7 @@ const TestPage: React.FC = () => {
     getExamPattern(pyqExam).totalQuestions)) : 0;
 
   useEffect(() => {
-    if (testMode !== 'pyq' || !pyqExam || !pyqEnabled) return;
+    if (testMode !== 'pyq' || !pyqExam || !pyqEnabled || !usageChecked) return;
     let cancelled = false;
     setArchiveStatus('loading');
     setPapers([]);
@@ -122,7 +122,7 @@ const TestPage: React.FC = () => {
       setArchiveStatus('ready');
     }).catch(() => { if (!cancelled) setArchiveStatus('failed'); });
     return () => { cancelled = true; };
-  }, [testMode, pyqExam, pyqYearLimit, pyqEnabled, reload,requested]);
+  }, [testMode, pyqExam, pyqYearLimit, pyqEnabled, reload,requested,usageChecked]);
 
   const testHistorySection = () => (
     <div className="mb-6 p-4 rounded-2xl border border-border bg-card/60 shadow-xs">
@@ -192,9 +192,9 @@ const TestPage: React.FC = () => {
                         <div className="font-bold text-foreground">{session.correct_answers ?? 0}/{session.total_questions ?? 0}</div>
                         <div className="text-muted-foreground">Correct</div>
                       </div>
-                      {session.time_taken && (
+                      {session.time_taken > 0 && (
                         <div className="text-center">
-                          <div className="font-bold text-foreground">{Math.round(session.time_taken / 60)}m</div>
+                          <div className="font-bold text-foreground">{session.time_taken < 60 ? session.time_taken + 's' : Math.floor(session.time_taken / 60) + 'm ' + session.time_taken % 60 + 's'}</div>
                           <div className="text-muted-foreground">Time</div>
                         </div>
                       )}
@@ -276,7 +276,8 @@ const TestPage: React.FC = () => {
       let cancelled = false;
 
       const initAccessState = async () => {
-        const profileId = profile?.id;
+        const profileId = user?.id;
+        setUsageChecked(false);
 
         if (!profileId) {
           if (!cancelled) {
@@ -315,7 +316,7 @@ const TestPage: React.FC = () => {
       return () => {
         cancelled = true;
       };
-    }, [profile?.id]);
+    }, [user?.id]);
 
     useEffect(() => {
       let cancelled = false;
@@ -980,7 +981,7 @@ const TestPage: React.FC = () => {
                       <SelectTrigger aria-label="Select year"><SelectValue placeholder="Select year" /></SelectTrigger>
                       <SelectContent>
                         {pyqYears.map(year => <SelectItem key={year} value={year}>
-                          {year} · {papers.filter(p => String(p.year) === year).length} {papers.filter(p => String(p.year) === year).length === 1 ? 'set' : 'sets'}
+                          {year} · {papers.filter(p => String(p.year) === year).length} {papers.filter(p => String(p.year) === year).length === 1 ? 'paper' : 'papers'}
                         </SelectItem>)}
                       </SelectContent>
                     </Select>
@@ -1009,7 +1010,7 @@ const TestPage: React.FC = () => {
                   </div>}
                   <Button className="w-full bg-[#013062] text-white" disabled={!chosen || loading || freeTestQuotaPending || freeTestQuotaReached}
                     onClick={() => startTest('pyq')}>
-                    <Play className="w-4 h-4 mr-2" /> {loading?'Preparing paper…':chosen?.hash?'Start PYQ mock test':'Start PYQ practice'}
+                    <Play className="w-4 h-4 mr-2" /> {loading?'Preparing paper…':pyqExam.startsWith('JEE') || !pyqExam ? 'Start PYQ mock test' : 'Start PYQ practice'}
                   </Button>
                 </> : <p role="status">No archived questions for this exam yet. Please select another exam.</p>)}
               </CardContent>
@@ -1035,7 +1036,7 @@ const TestPage: React.FC = () => {
             {resumePaper && <Button className="mb-4" onClick={()=>navigate('/test-attempt')}>Resume {resumePaper.title}</Button>}
             {pyqEnabled && <ShiftHistory runs={archive.runs.filter(r=>!r.done)}/>}
             {archive.offline && <p role="status">Cloud history unavailable. Showing saved attempts from this device.</p>}
-            {!hasProAccess && (
+            {usageChecked && !hasProAccess && (
               <div className="mb-4 p-3 sm:p-4 rounded-2xl bg-secondary border border-primary/10 shadow-xs">
                 <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
                   <div className="flex items-start gap-3 flex-1">
@@ -1270,14 +1271,13 @@ const TestPage: React.FC = () => {
                 <div
                   className="group relative overflow-hidden rounded-2xl bg-white border-2 border-[#013062] hover:border-[#013062] hover:scale-105 transition-all duration-300 cursor-pointer shadow-lg hover:shadow-xl  "
                   onClick={() => {
-                    if (freeTestQuotaPending) return;
                     setTestMode('pyq');
                   }}
                 >
                   <div className="absolute top-3 right-3 sm:top-4 sm:right-4 z-10">
                     <Badge className="bg-[#013062] text-white border-0 shadow-md text-xs">
                       <Calendar className="w-3 h-3 mr-1" />
-                      {hasProAccess ? 'Up to 10 available years' : `${FREE_LIMITS.pyqYears} recent years`}
+                      {!usageChecked ? 'Checking access…' : hasProAccess ? 'Up to 10 available years' : `${FREE_LIMITS.pyqYears} recent years`}
                     </Badge>
                   </div>
 
