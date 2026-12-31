@@ -1,3 +1,5 @@
+import { PaperImage,usePaperMedia } from '@/components/test/PaperMedia';
+import { evaluatePaper } from '@/lib/jeePaper';
 import { examScore, type ScoreSummary } from '@/lib/examScore';
 import React, { useState, useEffect } from "react";
 import { useNavigate, useParams } from "react-router-dom";
@@ -49,6 +51,7 @@ interface Question {
 const isNumericalSel = (s?: string | null) => typeof s === 'string' && s.startsWith('NUM:');
 
 interface TestResult {
+  paperHash?:string; ownerId?:string;
   scoreSummary?: ScoreSummary;
   testTitle: string;
   totalQuestions: number;
@@ -60,6 +63,7 @@ interface TestResult {
   questions?: Question[];
   results: Array<{
     subject?: string | null;
+    points?: number;
     questionId: string;
     selectedOption: string;
     correctOption: string;
@@ -71,6 +75,8 @@ interface TestResult {
 
 const TestResultsPage = () => {
   const [testResult, setTestResult] = useState<TestResult | null>(null);
+  const media=usePaperMedia(testResult?.paperHash);
+  const [zoom,setZoom]=useState<number|null>(null);
   const [showDetailedAnalysis, setShowDetailedAnalysis] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [shareCardOpen, setShareCardOpen] = useState(false);
@@ -108,7 +114,10 @@ const TestResultsPage = () => {
     const accuracyPct = computedAnswered > 0 ? (computedCorrect / computedAnswered) * 100 : 0;
 
     const summary = (sessionData.session as { score_summary?: ScoreSummary }).score_summary;
+    const paperHash=(summary as {paperHash?:string})?.paperHash;
+    const stored=(sessionData.session as unknown as {answers:Record<string,{selectedOption:string;timeSpent:number;isMarkedForReview:boolean}>}).answers;
     setTestResult({
+      paperHash,
       scoreSummary: summary,
       testTitle: sessionData.session.title || 'Test',
       totalQuestions: sessionData.session.total_questions || questions.length,
@@ -120,7 +129,7 @@ const TestResultsPage = () => {
       timeSpent: sessionData.session.time_taken || 0,
       completedAt: sessionData.session.completed_at || sessionData.session.started_at || sessionData.session.created_at,
       questions,
-      results,
+      results:paperHash ? evaluatePaper(paperHash,questions,stored) : results,
       examPattern: summary?.exam || (sessionData.session as any).exam_pattern || undefined,
     } as any);
   };
@@ -133,7 +142,7 @@ const TestResultsPage = () => {
         const savedResults = safeLocalStorage.getItem("testResults");
         if (savedResults) {
           const parsed = JSON.parse(savedResults) as TestResult & { sessionId?: string };
-          if (!sessionId || parsed.sessionId === sessionId) {
+          if ((!parsed.ownerId || parsed.ownerId===user?.id) && (!sessionId || parsed.sessionId === sessionId)) {
             setTestResult(parsed);
             return;
           }
@@ -156,13 +165,13 @@ const TestResultsPage = () => {
     };
 
     loadResults();
-  }, [navigate, sessionId]);
+  }, [navigate, sessionId,user?.id]);
 
   // Questions come from the answer-masked public view, so fetch the key
   // (read-only RPC) for any question missing it — powers review + PDF answers.
   const [answersHydrated, setAnswersHydrated] = useState(false);
   useEffect(() => {
-    if (!testResult?.questions?.length || answersHydrated) return;
+    if (testResult?.paperHash || !testResult?.questions?.length || answersHydrated) return;
     setAnswersHydrated(true);
     const missing = testResult.questions.filter(
       (q: any) => q.numerical_answer == null && !q.correct_option && !(q.correct_options?.length)
@@ -220,15 +229,17 @@ const TestResultsPage = () => {
     const marking = getSubjectMarking(patternName, null);
     const summary = testResult.scoreSummary || examScore(testResult.results, patternName);
     const { correct: correctAnswers, attempted, earned: earnedMarks, maximum: totalMarks } = summary;
-    const incorrectAnswers = attempted - correctAnswers;
-    const skippedQuestions = testResult.totalQuestions - attempted;
+    const partial = testResult.results.filter(r=>r.selectedOption && !r.isCorrect && (r.points||0)>0 && !r.correctOption?.startsWith('Dropped')).length;
+    const dropped = testResult.results.filter(r=>r.correctOption?.startsWith('Dropped')).length;
+    const incorrectAnswers = attempted - correctAnswers - partial;
+    const skippedQuestions = testResult.totalQuestions - attempted - dropped;
     const accuracy = summary.accuracy.toFixed(1);
     const attemptRate = summary.attemptRate.toFixed(1);
     const avgTimePerQuestion = testResult.answeredQuestions > 0
       ? Math.round(testResult.timeSpent / testResult.answeredQuestions) : 0;
     const scorePercentage = summary.score.toFixed(1);
 
-    return { positive: summary.positive, penalty: summary.penalty, accuracy, attemptRate, avgTimePerQuestion, earnedMarks, totalMarks, scorePercentage, correctAnswers, incorrectAnswers, skippedQuestions, marking };
+    return { partial,dropped,positive: summary.positive, penalty: summary.penalty, accuracy, attemptRate, avgTimePerQuestion, earnedMarks, totalMarks, scorePercentage, correctAnswers, incorrectAnswers, skippedQuestions, marking };
   };
 
   const getTestDate = () => {
@@ -313,7 +324,7 @@ _Powered by JEEnie — AI-Powered JEE/NEET Prep_
               <CardContent className="p-4 sm:p-6">
                 <div className="flex items-center justify-between mb-3 sm:mb-4">
                   <Trophy className="w-8 h-8 sm:w-10 sm:h-10 md:w-12 md:h-12 opacity-90" />
-                  <div className="text-right"><div className="text-xs sm:text-sm opacity-75">Marking: {/CET/i.test(testResult.scoreSummary?.exam || (testResult as any).examPattern || '') ? '+1 / +2 by subject' : '+' + stats?.marking?.correctMarks}{stats?.marking?.incorrectMarks ? ` | ${stats.marking.incorrectMarks}` : ''}</div></div>
+                  <div className="text-right"><div className="text-xs sm:text-sm opacity-75">Marking: {testResult.paperHash && testResult.scoreSummary?.exam==="JEE Advanced"?"By section":/CET/i.test(testResult.scoreSummary?.exam || (testResult as any).examPattern || '') ? '+1 / +2 by subject' : '+' + stats?.marking?.correctMarks}{!(testResult.paperHash && testResult.scoreSummary?.exam==='JEE Advanced') && stats?.marking?.incorrectMarks ? ` | ${stats.marking.incorrectMarks}` : ''}</div></div>
                 </div>
                 <div className="text-center mb-3 sm:mb-4">
                   <div className="text-2xl sm:text-3xl md:text-4xl font-bold mb-1 sm:mb-2">{stats?.earnedMarks} / {stats?.totalMarks}</div>
@@ -340,7 +351,7 @@ _Powered by JEEnie — AI-Powered JEE/NEET Prep_
                 <XCircle className="w-6 h-6 sm:w-8 sm:h-8 md:w-10 md:h-10 mx-auto mb-2 sm:mb-3 text-red-600" />
                 <div className="text-xl sm:text-2xl font-bold mb-0.5 sm:mb-1 text-red-700">{stats?.incorrectAnswers}</div>
                 <div className="text-xs sm:text-sm text-muted-foreground mb-0.5 sm:mb-1">Incorrect</div>
-                <div className="text-xs text-red-700 font-medium">{stats?.penalty} marks</div>
+                <div className="text-xs text-red-700 font-medium">{stats?.penalty} {stats?.penalty===-1?'mark':'marks'}</div>
               </CardContent>
             </Card>
 
@@ -354,6 +365,8 @@ _Powered by JEEnie — AI-Powered JEE/NEET Prep_
             </Card>
           </div>
 
+          {!!stats?.partial && <p className="mb-3 text-sm">{stats.partial} partial-credit {stats.partial===1?'response':'responses'}. Accuracy counts fully correct answers only.</p>}
+          {!!stats?.dropped && <p className="mb-3 text-sm">{stats.dropped} dropped {stats.dropped===1?'question':'questions'} received full marks. Accuracy excludes dropped questions.</p>}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6 md:gap-8">
             <div className="lg:col-span-2 space-y-6">
               {/* Performance Breakdown */}
@@ -410,14 +423,15 @@ _Powered by JEEnie — AI-Powered JEE/NEET Prep_
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
-                  {showDetailedAnalysis ? (
+                  {showDetailedAnalysis && media.status ? media.status : showDetailedAnalysis ? (
                     <div className="space-y-4 max-h-96 overflow-y-auto">
                       {testResult.results.map((result, index) => (
                         <div key={result.questionId} className="border rounded-lg p-4">
                           <div className="flex items-center justify-between mb-2">
                             <span className="font-medium text-sm">Question {index + 1}</span>
+                            {testResult.paperHash && <Button size="sm" variant="outline" aria-pressed={zoom===index} onClick={()=>setZoom(zoom===index?null:index)}>{zoom===index?'Fit':'Zoom'}</Button>}
                             <div className="flex items-center space-x-2">
-                              {(() => { const s = getSubjectMarking(String((testResult as any).examPattern || ''), (result as any).subject); return result.isCorrect ? (
+                               {result.points!=null ? <Badge variant="outline">{result.points>0?'+':''}{result.points} {Math.abs(result.points)===1?'mark':'marks'}</Badge> : (() => { const s = getSubjectMarking(String((testResult as any).examPattern || ''), (result as any).subject); return result.isCorrect ? (
                                 <Badge className="bg-green-100 text-green-800"><CheckCircle className="w-3 h-3 mr-1" />+{s.correctMarks} marks</Badge>
                               ) : result.selectedOption ? (
                                 <Badge variant="destructive"><XCircle className="w-3 h-3 mr-1" />{s.incorrectMarks} marks</Badge>
@@ -462,9 +476,9 @@ _Powered by JEEnie — AI-Powered JEE/NEET Prep_
                             ] as const : [];
 
                             return (
-                              <>
+                              <div className="overflow-x-auto"><div className={zoom===index?"min-w-[960px]":""}>
                                 <div className="text-sm leading-relaxed mb-3 text-foreground">
-                                  <MathDisplay text={question?.question_text || question?.question || `Question ${index + 1}`} />
+                                  {media.rows?<PaperImage row={media.rows[index]}/>:<MathDisplay text={question?.question_text || question?.question || `Question ${index + 1}`} />}
                                 </div>
 
                                 {question?.question_image_url && (
@@ -479,7 +493,7 @@ _Powered by JEEnie — AI-Powered JEE/NEET Prep_
                                 )}
 
                                 {isNumerical ? (
-                                  <div className="grid sm:grid-cols-2 gap-2 mb-3">
+                                  <div className="grid sm:grid-cols-2 gap-2 mb-3 break-words">
                                     <div className="rounded-lg border border-border p-3 bg-background">
                                       <p className="text-[10px] uppercase text-muted-foreground mb-1">Your Answer</p>
                                       <p className="text-sm font-medium">{userDisplay}</p>
@@ -503,8 +517,8 @@ _Powered by JEEnie — AI-Powered JEE/NEET Prep_
                                             <Badge variant="outline" className={`text-[10px] ${isCorrect ? 'border-green-500 text-green-700' : isSelected ? 'border-blue-500 text-blue-700' : ''}`}>
                                               {optionKey}
                                             </Badge>
-                                            <div className="text-sm flex-1">
-                                              <MathDisplay text={optionValue || ''} />
+                                            <div className="text-sm flex-1 min-w-0">
+                                              {media.rows?<PaperImage row={media.rows[index]} option={optionKey}/>:<MathDisplay text={optionValue || ''} />}
                                             </div>
                                           </div>
                                         </div>
@@ -513,9 +527,11 @@ _Powered by JEEnie — AI-Powered JEE/NEET Prep_
                                   </div>
                                 )}
 
-                                <div className="grid grid-cols-3 gap-4 text-sm">
+                                <div className="grid gap-2 text-sm sm:grid-cols-3">
+                                  {!isNumerical && <>
                                   <div><span className="text-muted-foreground">Your Answer: </span><span className="font-medium">{userDisplay}</span></div>
                                   <div><span className="text-muted-foreground">Correct Answer: </span><span className="font-medium text-green-600">{correctDisplay}</span></div>
+                                  </>}
                                   <div><span className="text-muted-foreground">Time: </span><span className="font-medium">{result.timeSpent}s</span></div>
                                 </div>
 
@@ -525,7 +541,7 @@ _Powered by JEEnie — AI-Powered JEE/NEET Prep_
                                     <MathDisplay text={question.explanation} />
                                   </div>
                                 )}
-                              </>
+                              </div></div>
                             );
                           })()}
                         </div>
@@ -579,7 +595,7 @@ _Powered by JEEnie — AI-Powered JEE/NEET Prep_
                       </Button>
                     </div>
                   )}
-                  <div className="space-y-2">
+                  {!testResult.paperHash && <div className="space-y-2">
                     <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Downloads</p>
                     <Button variant="outline" className="w-full" onClick={() => generateQuestionPaperPDF(false)}>
                       <FileText className="w-4 h-4 mr-2" />Question Paper (PDF)
@@ -587,7 +603,7 @@ _Powered by JEEnie — AI-Powered JEE/NEET Prep_
                     <Button variant="outline" className="w-full" onClick={() => generateQuestionPaperPDF(true)}>
                       <FileText className="w-4 h-4 mr-2" />Paper + Answers & Solutions (PDF)
                     </Button>
-                  </div>
+                  </div>}
                   <div className="space-y-2">
                     <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Continue Learning</p>
                     <Button variant="outline" className="w-full border-purple-500 text-purple-600 hover:bg-purple-50 hover:text-purple-700" onClick={() => navigate("/study-now")}>

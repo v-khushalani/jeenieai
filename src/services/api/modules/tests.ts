@@ -308,7 +308,15 @@ export const testsAPI = {
           ? ((session as { question_ids: string[] }).question_ids)
           : [];
 
-        if (sessionQuestionIds.length > 0) {
+        const paperHash=(session.score_summary as {paperHash?:string}|null)?.paperHash;
+        if (paperHash) {
+          const {paperRows,paperByHash}=await import('@/lib/jeePaper');
+          const source=paperByHash(paperHash);
+          if (!source) throw Error('Archived paper unavailable');
+          const rows=paperRows(source);
+          if(rows.length!==sessionQuestionIds.length || rows.some((q,i)=>q.id!==sessionQuestionIds[i]))throw Error('Archived paper changed');
+          questions=rows as unknown as Question[];
+        } else if (sessionQuestionIds.length > 0) {
           const { data: fetchedQuestions } = await questionsAPI.getByIds(sessionQuestionIds);
           // Maintain order
           const questionMap = new Map(fetchedQuestions?.map(q => [q.id, q]) || []);

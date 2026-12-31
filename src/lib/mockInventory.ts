@@ -1,3 +1,5 @@
+import { catalogFor, paperByHash, paperRows } from './jeePaper';
+import { prepareMedia } from './jeeMedia';
 import { supabase } from '@/integrations/supabase/client';
 import type { ExamPattern } from '@/config/examPatterns';
 import { assembleMock, PaperShortage } from './ntaLayout';
@@ -25,6 +27,7 @@ async function inventory(pattern: ExamPattern, pyq: boolean) {
 }
 
 export async function pastPapers(pattern: ExamPattern, limit: number) {
+  if (pattern.name.startsWith('JEE')) return catalogFor(pattern.name,limit);
   return archive(await inventory(pattern,true), pattern, limit);
 }
 
@@ -63,6 +66,28 @@ export async function loadPaper(ids: string[]) {
 }
 
 export async function pastPaper(pattern: ExamPattern, set: PaperSet) {
+  if (pattern.name.startsWith('JEE')) {
+    const p=paperByHash(set.hash);
+    if (!p || !catalogFor(pattern.name,100).some(row=>row.hash===set.hash && row.year===set.year && row.session===set.session))
+      throw new PaperShortage('Select a complete paper from this examination.');
+    const rows=paperRows(p);
+    for(let i=0;i<2;i++) {
+      try {
+        const {data:payload,error}=await supabase.rpc('jee_paper_items' as never,{p_hash:p.hash} as never)
+          .abortSignal(AbortSignal.timeout(15000));
+        const data:unknown=payload;
+        if(error || !Array.isArray(data) || data.length!==rows.length ||
+          rows.some((q,j)=>data[j]?.id!==q.id || data[j]?.ordinal!==j+1 ||
+            data[j]?.subject!==q.subject || data[j]?.question_type!==q.question_type ||
+            data[j]?.stem!=='jee-asset:'+p.hash+'/'+(j+1)+'/stem')) throw Error('Paper changed');
+        await prepareMedia(p.hash);
+        return rows;
+      } catch {
+        if(i===1) throw new PaperShortage('Could not verify every question and diagram. Retry to start the paper.');
+      }
+    }
+    throw new PaperShortage('Paper unavailable');
+  }
   if (!set.ids.length) throw new PaperShortage('No questions in this session.');
   const rows = await loadPaper(set.ids);
   if (rows.some(q => !q.is_pyq || (q.pyq_year ?? q.year) !== set.year ||

@@ -54,7 +54,7 @@ export function NtaPalette({ layout, activeSubject, current, statusOf, onPick, b
       {subj.sections.map((sec) => (
         <div key={sec.label}>
           <p className="text-xs text-muted-foreground mb-1.5">
-            {sec.label} · {sec.label === 'Section A' ? 'MCQ' : 'Numerical'} ({sec.indices.length})
+            {sec.label} · {sec.label === 'Section 4' ? 'Matching' : sec.label === 'Section 2' ? 'Multiple correct' : sec.label === 'Section B' || sec.label === 'Section 3' ? 'Numerical' : 'MCQ'} ({sec.indices.length})
           </p>
           <div className="grid grid-cols-5 gap-1.5">
             {sec.indices.map((i) => (
