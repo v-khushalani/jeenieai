@@ -1,5 +1,5 @@
 import { PaperImage,usePaperMedia } from '@/components/test/PaperMedia';
-import { evaluatePaper } from '@/lib/jeePaper';
+import { evaluatePaper, paperByHash } from '@/lib/jeePaper';
 import { examScore, type ScoreSummary } from '@/lib/examScore';
 import React, { useState, useEffect } from "react";
 import { useNavigate, useParams } from "react-router-dom";
@@ -324,7 +324,7 @@ _Powered by JEEnie — AI-Powered JEE/NEET Prep_
               <CardContent className="p-4 sm:p-6">
                 <div className="flex items-center justify-between mb-3 sm:mb-4">
                   <Trophy className="w-8 h-8 sm:w-10 sm:h-10 md:w-12 md:h-12 opacity-90" />
-                  <div className="text-right"><div className="text-xs sm:text-sm opacity-75">Marking: {testResult.paperHash && testResult.scoreSummary?.exam==="JEE Advanced"?"By section":/CET/i.test(testResult.scoreSummary?.exam || (testResult as any).examPattern || '') ? '+1 / +2 by subject' : '+' + stats?.marking?.correctMarks}{!(testResult.paperHash && testResult.scoreSummary?.exam==='JEE Advanced') && stats?.marking?.incorrectMarks ? ` | ${stats.marking.incorrectMarks}` : ''}</div></div>
+                  <div className="text-right"><div className="text-xs sm:text-sm opacity-75">Marking: {testResult.paperHash && (testResult.scoreSummary?.exam==="JEE Advanced" || paperByHash(testResult.paperHash)?.year===2020)?"By section":/CET/i.test(testResult.scoreSummary?.exam || (testResult as any).examPattern || '') ? '+1 / +2 by subject' : '+' + stats?.marking?.correctMarks}{!(testResult.paperHash && (testResult.scoreSummary?.exam==='JEE Advanced' || paperByHash(testResult.paperHash)?.year===2020)) && stats?.marking?.incorrectMarks ? ` | ${stats.marking.incorrectMarks}` : ''}</div></div>
                 </div>
                 <div className="text-center mb-3 sm:mb-4">
                   <div className="text-2xl sm:text-3xl md:text-4xl font-bold mb-1 sm:mb-2">{stats?.earnedMarks} / {stats?.totalMarks}</div>

@@ -29,3 +29,13 @@ it('rejects partial or reordered media and keeps 3 sets of 20 MCQs and 5 numeric
   await expect(unpackMainFrames(source.slice(1),expected)).rejects.toThrow();
   await expect(unpackMainFrames(source.reverse(),expected)).rejects.toThrow();
 });
+it('preserves the September 2020 subject order, ranges and numerical marking',()=>{
+  const exam=paperByHash('a8f55943829c4d40d4718ce90b1211d73734f57c7cc82dbda7e2fb33f2506d56')!;
+  expect([0,25,50].map(i=>rules(exam,i).subject)).toEqual(['Physics','Chemistry','Mathematics']);
+  expect(grade(exam,0,'A').points).toBe(-1);
+  expect(grade(exam,0,'B').points).toBe(4);
+  expect(grade(exam,22,'NUM:266.25').points).toBe(4);
+  expect(grade(exam,22,'NUM:267.01').points).toBe(0);
+  expect(grade(exam,23,'NUM:6.25').points).toBe(4);
+  expect(grade(exam,23,'NUM:6').points).toBe(0);
+});

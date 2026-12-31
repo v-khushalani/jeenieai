@@ -5,13 +5,14 @@ import {buildNtaLayout} from './ntaLayout';
 import {examScore,snapshot,sessionFields} from './examScore';
 
 describe('JEE archive',()=>{
-  it('lists the 27 mapped shifts and one Advanced paper only, respecting year limits',()=>{
+  it('lists the 28 mapped shifts and one Advanced paper only, respecting year limits',()=>{
+    expect(catalogFor('JEE Mains',3)).toHaveLength(28);
     expect(catalogFor('JEE Mains',2)).toHaveLength(27);
     expect(catalogFor('JEE Mains',1)).toHaveLength(19);
     expect(catalogFor('JEE Advanced',2)).toHaveLength(1);
     expect(catalogFor('NEET',10)).toEqual([]);
     const ids=catalog.flatMap(p=>paperRows(p).map(q=>q.id));
-    expect(new Set(ids).size).toBe(2073);
+    expect(new Set(ids).size).toBe(2148);
     ids.forEach(id=>expect(id).toMatch(/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/));
   });
   it.each(catalog)('validates $label, total marks, order and history',p=>{
