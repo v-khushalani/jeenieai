@@ -232,14 +232,16 @@ const TestResultsPage = () => {
     const partial = testResult.results.filter(r=>r.selectedOption && !r.isCorrect && (r.points||0)>0 && !r.correctOption?.startsWith('Dropped')).length;
     const dropped = testResult.results.filter(r=>r.correctOption?.startsWith('Dropped')).length;
     const incorrectAnswers = attempted - correctAnswers - partial;
-    const skippedQuestions = testResult.totalQuestions - attempted - dropped;
+    const available = paperByHash(testResult.paperHash)?.key.length===90 ? 75 : testResult.totalQuestions;
+    const creditedDrops=testResult.results.filter(r=>r.correctOption?.startsWith('Dropped') && r.points===4).length;
+    const skippedQuestions = available - attempted - creditedDrops;
     const accuracy = summary.accuracy.toFixed(1);
     const attemptRate = summary.attemptRate.toFixed(1);
     const avgTimePerQuestion = testResult.answeredQuestions > 0
       ? Math.round(testResult.timeSpent / testResult.answeredQuestions) : 0;
     const scorePercentage = summary.score.toFixed(1);
 
-    return { partial,dropped,positive: summary.positive, penalty: summary.penalty, accuracy, attemptRate, avgTimePerQuestion, earnedMarks, totalMarks, scorePercentage, correctAnswers, incorrectAnswers, skippedQuestions, marking };
+    return { available,creditedDrops,partial,dropped,positive: summary.positive, penalty: summary.penalty, accuracy, attemptRate, avgTimePerQuestion, earnedMarks, totalMarks, scorePercentage, correctAnswers, incorrectAnswers, skippedQuestions, marking };
   };
 
   const getTestDate = () => {
@@ -366,7 +368,7 @@ _Powered by JEEnie — AI-Powered JEE/NEET Prep_
           </div>
 
           {!!stats?.partial && <p className="mb-3 text-sm">{stats.partial} partial-credit {stats.partial===1?'response':'responses'}. Accuracy counts fully correct answers only.</p>}
-          {!!stats?.dropped && <p className="mb-3 text-sm">{stats.dropped} dropped {stats.dropped===1?'question':'questions'} received full marks. Accuracy excludes dropped questions.</p>}
+          {!!stats?.dropped && <p className="mb-3 text-sm">{stats.dropped} dropped {stats.dropped===1?'question':'questions'} in this paper. Full credit awarded for {stats.creditedDrops}. Accuracy excludes dropped questions.</p>}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6 md:gap-8">
             <div className="lg:col-span-2 space-y-6">
               {/* Performance Breakdown */}
@@ -397,7 +399,7 @@ _Powered by JEEnie — AI-Powered JEE/NEET Prep_
                       <span className="text-sm font-bold text-blue-600">{stats?.attemptRate}%</span>
                     </div>
                     <Progress value={parseFloat(stats?.attemptRate || "0")} className="h-2" />
-                    <p className="text-xs text-muted-foreground mt-1">{testResult.answeredQuestions} attempted out of {testResult.totalQuestions} total</p>
+                    <p className="text-xs text-muted-foreground mt-1">{testResult.answeredQuestions} attempted out of {stats?.available} available</p>
                   </div>
                   <div>
                     <div className="flex justify-between items-center mb-2">

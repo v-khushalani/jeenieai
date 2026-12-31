@@ -278,9 +278,17 @@ const TestAttemptPage = () => {
     }));
   };
 
+  const optionalPaper=paperByHash(testSession?.paperHash)?.key.length===90;
+  const sectionStart=Math.floor(currentQuestionIndex/30)*30+20;
+  const sectionCount=testSession?.questions.slice(sectionStart,sectionStart+10)
+    .filter(q=>userAnswers[q.id]?.selectedOption).length ?? 0;
   const handleNumericalChange = (value: string) => {
     if (!testSession) return;
     const currentQuestion = testSession.questions[currentQuestionIndex];
+    if(optionalPaper && value.trim() && !userAnswers[currentQuestion.id]?.selectedOption && sectionCount>=5){
+      toast.error('Clear one Section B answer in this subject before choosing another.');
+      return;
+    }
     const timeSpent = Math.floor((Date.now() - questionStartTime) / 1000);
     setUserAnswers((prev) => ({
       ...prev,
@@ -679,7 +687,7 @@ const TestAttemptPage = () => {
                       return (
                         <div className="space-y-2">
                           <label className="text-xs text-muted-foreground font-medium">
-                            Enter your numerical answer
+                            Enter your numerical answer {optionalPaper && <span>· {sectionCount}/5 selected in this subject</span>}
                           </label>
                           <input
                             type="number"
@@ -881,7 +889,7 @@ const TestAttemptPage = () => {
                       </div>
                       <div>
                         <div className="font-bold text-muted-foreground">
-                          {testSession.questions.length - answeredCount}
+                          {(optionalPaper ? 75 : testSession.questions.length) - answeredCount}
                         </div>
                         <div className="text-xs">Left</div>
                       </div>
@@ -997,7 +1005,7 @@ const TestAttemptPage = () => {
                 </div>
                 <div className="bg-muted/60 dark:bg-muted/30 p-3 rounded-lg">
                   <div className="font-bold text-xl text-muted-foreground">
-                    {testSession.questions.length - answeredCount}
+                    {(optionalPaper ? 75 : testSession.questions.length) - answeredCount}
                   </div>
                   <div className="text-xs text-muted-foreground">Left</div>
                 </div>
@@ -1035,7 +1043,7 @@ const TestAttemptPage = () => {
                 Are you sure you want to exit? Your test will be <strong>auto-submitted</strong> with your current answers.
               </p>
               <p className="text-xs text-muted-foreground mb-4">
-                Answered: {Object.values(userAnswers).filter(a => a.selectedOption).length} / {testSession?.questions.length || 0}
+                Answered: {Object.values(userAnswers).filter(a => a.selectedOption).length} / {optionalPaper ? 75 : testSession?.questions.length || 0}
               </p>
               <div className="flex gap-2">
                 <Button
@@ -1088,7 +1096,7 @@ const TestAttemptPage = () => {
                 </div>
                 <div className="bg-orange-50 dark:bg-orange-950/30 p-3 rounded-lg text-center">
                   <div className="font-bold text-xl text-orange-600">
-                    {testSession.questions.length - Object.values(userAnswers).filter(a => a.selectedOption).length}
+                    {(optionalPaper ? 75 : testSession.questions.length) - Object.values(userAnswers).filter(a => a.selectedOption).length}
                   </div>
                   <div className="text-xs text-muted-foreground">Unanswered</div>
                 </div>

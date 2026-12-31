@@ -15,11 +15,11 @@ vi.mock('@/components/Header',()=>({default:()=>null}));
 vi.mock('@/components/QuestionReportDialog',()=>({ReportButton:()=>null,QuestionReportDialog:()=>null}));
 vi.mock('@/components/ShareCardDialog',()=>({default:()=>null}));
 vi.mock('@/lib/questionPaperPdf',()=>({downloadQuestionPaperPdf:vi.fn()}));
-vi.mock('@/lib/jeeMedia',()=>({prepareMedia:async()=>Array.from({length:75},()=>Array(5).fill('data:image/png;base64,AAAA'))}));
+vi.mock('@/lib/jeeMedia',()=>({prepareMedia:async()=>Array.from({length:90},()=>Array(5).fill('data:image/png;base64,AAAA'))}));
 vi.mock('@/integrations/supabase/client',()=>({supabase:{from:()=>({upsert:async()=>({error:null})})}}));
 vi.mock('@/lib/plannerCache',()=>({invalidatePlannerCache:vi.fn()}));
 
-it.each([catalog[0],catalog[catalog.length-1]])('attempt, reload, submit, review and recover $label from history',async p=>{
+it.each([catalog[0],catalog.find(p=>p.label==='8th Apr 2024 Shift 1')!,catalog.find(p=>p.label==='6th Apr 2023 Shift 1')!,catalog[catalog.length-1]])('attempt, reload, submit, review and recover $label from history',async p=>{
   localStorage.clear();
   const adv=p.key.length===48;
   const questions=paperRows(p);
@@ -47,7 +47,7 @@ it.each([catalog[0],catalog[catalog.length-1]])('attempt, reload, submit, review
   fireEvent.click(await screen.findByText('View Details'));
   await waitFor(()=>expect(screen.getAllByAltText('Question and diagrams')).toHaveLength(p.key.length));
   const fields=sessionFields(api.saveTestSessionLegacy.mock.calls.slice(-1)[0][8]);
-  expect(fields.score_summary).toMatchObject({earned:4,maximum:adv?180:300});
+  expect(fields.score_summary).toMatchObject({earned:p.key.length===90?(p.key[0]==="3"?4:-1):4,maximum:adv?180:300});
   restored.unmount();
   localStorage.clear();
   api.getTestSession.mockResolvedValue({data:{session:{...fields,title:'PYQ Mock',total_questions:questions.length},answers:fields.answers,questions}});
@@ -55,7 +55,7 @@ it.each([catalog[0],catalog[catalog.length-1]])('attempt, reload, submit, review
   fireEvent.click(await screen.findByText('View Details'));
   await waitFor(()=>expect(screen.getAllByAltText('Question and diagrams')).toHaveLength(p.key.length));
   expect(screen.getAllByText('Your Answer:')).toHaveLength(adv?30:60);
-  expect(screen.getAllByText('Your Answer')).toHaveLength(adv?18:15);
+  expect(screen.getAllByText('Your Answer')).toHaveLength(adv?18:p.key.length===90?30:15);
   if(adv){
     expect(screen.getByText('+1 mark')).toBeTruthy();
     expect(screen.getByText(/1 partial-credit response[.]/)).toBeTruthy();

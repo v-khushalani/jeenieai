@@ -12,7 +12,7 @@ async function load(hash:string) {
     const {data,error}=await supabase.rpc('main_frames' as never,{p_hash:hash} as never)
       .abortSignal(AbortSignal.timeout(30000));
     if(error) throw Error('Paper image download failed');
-    return unpackMainFrames(data,frameDigests[hash]);
+    return unpackMainFrames(data,frameDigests[hash],p.key.length===90?30:25);
   }
   const [reader,source]=await Promise.all([
     import('./shiftImages'),

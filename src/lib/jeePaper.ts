@@ -1,22 +1,23 @@
 import advanced from './advanced2025.json';
+import mainOptional from './mainOptional.json';
 import shifts from './jeeShifts.json';
 import { mark, subjects, type Shift } from './shiftExam';
 
 export const isAdvanced = (p: Shift) => p.hash === advanced.hash;
 const september2020:Shift={"hash":"a8f55943829c4d40d4718ce90b1211d73734f57c7cc82dbda7e2fb33f2506d56","year":2020,"label":"4th Sep 2020 Shift 1","key":["2","3","3","4","2","3","2","1","3","1","3","4","1","2","2","1","2","4","2","3","11","20","266:267","6.25","10553:10554","1","4","1","4","2","2","1","2","2","2","4","3","2","1","2","2","2","4","2","3","3400","600","60","85","4","2","4","2","2","3","2","3","2","3","3","4","2","3","1","2","4","2","3","1","4","5","8","10","3","3"]};
-export const catalog = [...shifts, september2020, advanced];
+export const catalog = [...shifts, ...mainOptional, september2020, advanced];
 export const paperByHash = (hash?: string) => catalog.find(p => p.hash === hash);
 export const itemId = (p: Shift, i: number) =>
   p.hash.slice(0,28).replace(/^(.{8})(.{4})(.{4})(.{4})/,'$1-$2-$3-$4-') + String(i+1).padStart(4,'0');
 
 export function rules(p: Shift, i: number) {
   const adv = isAdvanced(p);
-  const n = i % (adv ? 16 : 25);
+  const n = i % (adv ? 16 : p.key.length===90 ? 30 : 25);
   const section = adv ? n < 4 ? 1 : n < 7 ? 2 : n < 13 ? 3 : 4 : n < 20 ? 1 : 2;
   const numeric = adv ? section === 3 : section === 2;
   const multi = adv && section === 2;
   return {
-    subject: (p.year===2020 ? ['Physics','Chemistry','Mathematics'] : subjects)[Math.floor(i/(adv ? 16 : 25))],
+    subject: (p.year===2020 ? ['Physics','Chemistry','Mathematics'] : subjects)[Math.floor(i/(adv ? 16 : p.key.length===90 ? 30 : 25))],
     section: adv ? 'Section '+section : section===1?'Section A':'Section B',
     question_type: numeric ? (adv || p.year===2020 || p.key[i].includes('.')) ? 'numerical_decimal' : 'numerical_int' : multi ? 'multi_correct' : 'single_correct',
     correctMarks: adv && section === 1 ? 3 : 4,
@@ -53,6 +54,9 @@ export function grade(p:Shift,i:number,answer:string) {
     : isAdvanced(p)?key:key.split('|').map(x=>'ABCD'[Number(x)-1]).join(',');
   const selected=answer.split(',').filter(Boolean);
   let points=0;
+  if(p.key.length===90 && numeric && key==='D') {
+    return {points:valid ? 4 : 0, maximum:4, dropped:true, correctOption:'Dropped (+4 if attempted)',isCorrect:false};
+  }
   if(key==='D' && !isAdvanced(p)) return {points:4,maximum:4,dropped:true,correctOption:'Dropped (+4)',isCorrect:false};
   if(answer){
     if(!isAdvanced(p) && !(p.year===2020 && numeric)){
@@ -76,10 +80,24 @@ export function grade(p:Shift,i:number,answer:string) {
 export function evaluatePaper(hash:string,questions:{id:string}[],answers:Record<string,{selectedOption:string;timeSpent:number;isMarkedForReview?:boolean}>) {
   const p=paperByHash(hash);
   if(!p || questions.length!==p.key.length || questions.some((q,i)=>q.id!==itemId(p,i))) throw Error('Paper identity mismatch');
+  // Count up to five selected responses per subject. Pad unused slots to keep 300 marks.
+  const optional = new Set<number>();
+  if(p.key.length===90) {
+    for(const start of [20,50,80]){
+      const indices=Array.from({length:10},(_,j)=>start+j);
+      const selected=indices.filter(i=>answers[questions[i].id]?.selectedOption);
+      if(selected.length>5) throw Error('Section B allows five responses per subject');
+      const counted=new Set(selected);
+      for(const i of indices) {
+        if(counted.size<5) counted.add(i);
+        else if(!counted.has(i)) optional.add(i);
+      }
+    }
+  }
   return questions.map(({id},i)=>{
     const a=answers[id];
     const selectedOption=a?.selectedOption || '';
     return {questionId:id,selectedOption,subject:rules(p,i).subject,timeSpent:a?.timeSpent || 0,
-      isMarkedForReview:!!a?.isMarkedForReview,...grade(p,i,selectedOption)};
+      isMarkedForReview:!!a?.isMarkedForReview,...grade(p,i,selectedOption),...(optional.has(i)?{maximum:0}:{})};
   });
 }

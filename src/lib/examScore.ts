@@ -35,7 +35,7 @@ export function examScore(rows: ScoredResponse[], exam = '') {
   const earned = positive + penalty;
   return { exam, attempted, correct, positive, penalty, earned, maximum,
     score: percent(earned, maximum), accuracy: percent(correct, attempted),
-    attemptRate: percent(attempted, rows.length) };
+    attemptRate: percent(attempted, rows.filter(r=>r.maximum!==0).length) };
 }
 export type ScoreSummary = ReturnType<typeof examScore>;
 export interface PaperSnapshot {
