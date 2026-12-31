@@ -1,4 +1,5 @@
 import {supabase} from '@/integrations/supabase/client';
+import {frameDigests,unpackMainFrames} from './mainFrames';
 import advanced from './advanced2025.json';
 import {isAdvanced,paperByHash,rules} from './jeePaper';
 
@@ -7,6 +8,12 @@ let latest: {hash:string; data:Promise<string[][]>} | undefined;
 async function load(hash:string) {
   const p=paperByHash(hash);
   if(!p) throw Error('Unknown paper');
+  if(frameDigests[hash]) {
+    const {data,error}=await supabase.rpc('main_frames' as never,{p_hash:hash} as never)
+      .abortSignal(AbortSignal.timeout(30000));
+    if(error) throw Error('Paper image download failed');
+    return unpackMainFrames(data,frameDigests[hash]);
+  }
   const [reader,source]=await Promise.all([
     import('./shiftImages'),
     supabase.storage.from('pyq-originals').download(hash+'.pdf')

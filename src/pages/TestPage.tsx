@@ -1,4 +1,4 @@
-import {catalogFor} from '@/lib/jeePaper';
+import {catalogFor,paperByHash} from '@/lib/jeePaper';
 import {useShiftHistory} from '@/lib/shiftStore';
 import {ShiftHistory} from '@/components/test/ShiftHistory';
 import ShiftMock from '@/components/ShiftMock';
@@ -1002,6 +1002,8 @@ const TestPage: React.FC = () => {
                       <strong>{chosen.ids.length} questions · {minutes} min · {pyqExam==='JEE Advanced'?180:300} marks</strong>
                       <p className="mt-1">{pyqExam==='JEE Advanced'?
                         'Each subject has four sections. Single correct +3/−1, multiple correct +4/−2 with partial credit, numerical +4/0, matching +4/−1. Round numerical answers to two decimal places when needed.' :
+                        paperByHash(chosen.hash)?.year===2020 ?
+                        'Physics, Chemistry and Mathematics each have 20 multiple-choice questions (+4/−1) and 5 numerical questions (+4/0). Decimal answers are allowed.' :
                         'Each subject has 20 multiple-choice and 5 integer questions. Correct +4, incorrect −1, skipped 0. Official key exceptions apply.'}</p>
                       {chosen.session.includes('Jan') && <p>Archived copy · NTA final key</p>}
                     </> : <><strong>{chosen.ids.length} questions available · {minutes} min · Practice</strong>
