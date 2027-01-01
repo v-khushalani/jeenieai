@@ -966,14 +966,6 @@ const TestPage: React.FC = () => {
                   />
                 </div>
 
-                {pyqExam === 'JEE Mains' && pyqEnabled && (
-                  <div className="rounded-xl border border-[#013062] p-4 text-[#013062]">
-                    <h3 className="font-semibold">My JEE Main practice packs</h3>
-                    <p className="my-2 text-sm">Open a JEEnie CBT ZIP for timed practice. Files and estimated scores stay in this browser, separate from your online test history.</p>
-                    <a className="inline-flex min-h-10 items-center rounded-lg bg-[#013062] px-4 text-sm font-semibold text-white"
-                      href="/jee-main-practice.html" target="_blank" rel="noopener noreferrer">Open practice player</a>
-                  </div>
-                )}
                 {pyqExam && archiveStatus === 'loading' && <p role="status">Loading available years…</p>}
                 {pyqExam && archiveStatus === 'failed' && (
                   <Button variant="outline" onClick={() => setReload(n => n + 1)}>Archive unavailable. Retry</Button>
