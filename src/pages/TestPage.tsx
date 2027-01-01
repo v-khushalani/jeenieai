@@ -637,7 +637,7 @@ const TestPage: React.FC = () => {
           id: Date.now().toString(),
           title,
           questions: allSelected,
-          ownerId:user.id, paperHash:chosen.hash,
+          ownerId:user.id, pyq:true, paperHash:chosen.hash,
           duration: minutes,
           startTime: new Date().toISOString(),
           examPattern: pyqExam,
@@ -1009,7 +1009,7 @@ const TestPage: React.FC = () => {
                         paperByHash(chosen.hash)?.year===2020 ?
                         'Physics, Chemistry and Mathematics each have 20 multiple-choice questions (+4/−1) and 5 numerical questions (+4/0). Decimal answers are allowed.' :
                         'Each subject has 20 multiple-choice and 5 integer questions. Correct +4, incorrect −1, skipped 0. '}</p>
-                      {archiveByHash.has(chosen.hash) ? <p>{archiveByHash.get(chosen.hash)?.source} · Publisher key. {paperByHash(chosen.hash)?.key.includes('U') && 'Disputed questions are excluded from the score.'}</p> : chosen.session.includes('Jan') && <p>Archived copy · NTA final key</p>}
+                      {archiveByHash.has(chosen.hash) ? <p>Practice answer key. {paperByHash(chosen.hash)?.key.includes('U') && 'Disputed questions are excluded from the score.'}</p> : chosen.session.includes('Jan') && <p>Archived copy · NTA final key</p>}
                     </> : <><strong>{chosen.ids.length} questions available · {minutes} min · Practice</strong>
                     <p className="mt-1">Includes available questions only. Original order and completeness are unverified.
                       Practice scoring {pyqExam === 'MH-CET' ? 'uses subject marks without penalties' : 'uses +4 / −1 without partial credit'}.</p></>}

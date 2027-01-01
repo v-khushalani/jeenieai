@@ -34,9 +34,11 @@ it.each([catalog[0],catalog.find(p=>p.label==='8th Apr 2024 Shift 1')!,catalog.f
   </Routes></MemoryRouter>);
   const view=mount();
   fireEvent.click(await screen.findByAltText('Option C'));
+  fireEvent.click(screen.getByText('Save & Next'));
   if(adv){
     fireEvent.click(screen.getAllByRole('button',{name:/Question 5 /})[0]);
     fireEvent.click(await screen.findByAltText('Option A'));
+    fireEvent.click(screen.getByText('Save & Next'));
   }
   view.unmount();
   const restored=mount();
@@ -61,3 +63,49 @@ it.each([catalog[0],catalog.find(p=>p.label==='8th Apr 2024 Shift 1')!,catalog.f
     expect(screen.getByText(/1 partial-credit response[.]/)).toBeTruthy();
   }
 },20000);
+
+it('keeps provisional choices separate from saved PYQ answers and tracks all five palette states',async()=>{
+  localStorage.clear();
+  const p=catalog[0];
+  localStorage.setItem('currentTest',JSON.stringify({
+    ownerId:'student',id:'mock-navigation',title:'PYQ Mock',paperHash:p.hash,
+    questions:paperRows(p),duration:180,startTime:new Date().toISOString(),examPattern:'JEE Mains'
+  }));
+  render(<MemoryRouter><TestAttemptPage/></MemoryRouter>);
+  const click=(name:string)=>fireEvent.click(screen.getByText(name,{exact:true}));
+  const visit=(name:string)=>fireEvent.click(screen.getByLabelText(name));
+  fireEvent.click(await screen.findByAltText('Option A'));
+  visit('Question 2 Not Visited');
+  visit('Question 1 Not Answered');
+  expect(screen.getByLabelText('Option A')).not.toBeChecked();
+  fireEvent.click(screen.getByAltText('Option B'));
+  click('Save & Next');
+  visit('Question 1 Answered');
+  fireEvent.click(screen.getByAltText('Option A'));
+  click('Next »');
+  visit('Question 1 Answered');
+  expect(screen.getByLabelText('Option B')).toBeChecked();
+  click('Save & Mark For Review');
+  click('Mark For Review & Next');
+  visit('Question 2 Marked for Review');
+  visit('Question 1 Answered & Marked for Review');
+  click('Clear Response');
+  expect(screen.getByLabelText('Question 1 Not Answered')).toBeTruthy();
+  click('Question Paper');
+  expect(screen.getByRole('dialog',{name:'Question Paper'})).toBeTruthy();
+  click('Continue Test');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  localStorage.clear();
+});
+
+it('keeps the exam interface out of ordinary tests',async()=>{
+  localStorage.clear();
+  localStorage.setItem('currentTest',JSON.stringify({
+    ownerId:'student',id:'regular',title:'Chapter test',duration:30,startTime:new Date().toISOString(),
+    questions:[{id:'item',question:'Regular question',option_a:'First',option_b:'Second'}]
+  }));
+  render(<MemoryRouter><TestAttemptPage/></MemoryRouter>);
+  await screen.findByText('Regular question');
+  expect(screen.queryByText('Save & Mark For Review')).toBeNull();
+  localStorage.clear();
+});

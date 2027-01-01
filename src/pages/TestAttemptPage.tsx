@@ -1,3 +1,4 @@
+import PyqExam from "@/components/test/PyqExam";
 import { PaperImage,usePaperMedia } from '@/components/test/PaperMedia';
 import { evaluatePaper,hasOptional, paperByHash,rules } from '@/lib/jeePaper';
 import { snapshot, examScore } from '@/lib/examScore';
@@ -69,6 +70,7 @@ const encodeNumerical = (v: string | number) => `NUM:${v}`;
 const isNumericalSel = (s: string) => typeof s === 'string' && s.startsWith('NUM:');
 
 interface TestSession {
+  pyq?:boolean;
   paperHash?:string; ownerId?:string;
   id: string;
   title: string;
@@ -568,6 +570,28 @@ const TestAttemptPage = () => {
   const sourcePaper=paperByHash(testSession.paperHash);
   const ntaMarking = sourcePaper?rules(sourcePaper,currentQuestionIndex):getSubjectMarking(testSession.examPattern, activeSubject);
   const ntaStatusOf = (i: number) => ntaStatus(userAnswers[testSession.questions[i].id]);
+  if(testSession.pyq || testSession.paperHash || /· PYQ (Mock|Practice)$/.test(testSession.title)){
+    return <>
+      <PyqExam title={testSession.title} candidate={user?.user_metadata?.full_name||user?.user_metadata?.name||'Candidate'}
+        index={currentQuestionIndex} questions={testSession.questions} answers={userAnswers}
+        rows={media.rows} loading={media.status} optional={optionalPaper} remaining={timeRemaining}
+        warning={storageWarning} marks={ntaMarking} unscored={sourcePaper?.key[currentQuestionIndex]==='U'}
+        confirm={showSubmitConfirm||showExitDialog} ask={()=>setShowSubmitConfirm(true)}
+        close={()=>{setShowSubmitConfirm(false);setShowExitDialog(false)}} submit={handleSubmitTest}
+        report={reportsEnabled&&<ReportButton onClick={()=>setReportingQuestionId(currentQuestion.id)}/>}
+        move={(target,response)=>{
+          const id=currentQuestion.id;
+          const elapsed=Math.max(0,Math.floor((Date.now()-questionStartTime)/1000));
+          setUserAnswers(prev=>({...prev,[id]:{
+            questionId:id,selectedOption:'',isMarkedForReview:false,...prev[id],...response,
+            timeSpent:(prev[id]?.timeSpent||0)+elapsed
+          }}));
+          navigateQuestion(target);
+        }}/>
+      {reportingQuestionId&&<QuestionReportDialog questionId={reportingQuestionId}
+        questionText={currentQuestion.question} onClose={()=>setReportingQuestionId(null)}/>}
+    </>;
+  }
 
   return (
     <div className="h-dvh overflow-hidden bg-linear-to-br from-blue-50 via-indigo-50 to-purple-50 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 flex flex-col">
