@@ -1,5 +1,5 @@
 import { PaperImage,usePaperMedia } from '@/components/test/PaperMedia';
-import { evaluatePaper, paperByHash } from '@/lib/jeePaper';
+import { evaluatePaper, hasOptional, paperByHash } from '@/lib/jeePaper';
 import { examScore, type ScoreSummary } from '@/lib/examScore';
 import React, { useState, useEffect } from "react";
 import { useNavigate, useParams } from "react-router-dom";
@@ -232,7 +232,7 @@ const TestResultsPage = () => {
     const partial = testResult.results.filter(r=>r.selectedOption && !r.isCorrect && (r.points||0)>0 && !r.correctOption?.startsWith('Dropped')).length;
     const dropped = testResult.results.filter(r=>r.correctOption?.startsWith('Dropped')).length;
     const incorrectAnswers = attempted - correctAnswers - partial;
-    const available = paperByHash(testResult.paperHash)?.key.length===90 ? 75 : testResult.totalQuestions;
+    const available = (hasOptional(paperByHash(testResult.paperHash)) ? 75 : testResult.totalQuestions) - testResult.results.filter(r=>r.correctOption?.startsWith('Unscored')).length;
     const creditedDrops=testResult.results.filter(r=>r.correctOption?.startsWith('Dropped') && r.points===4).length;
     const skippedQuestions = available - attempted - creditedDrops;
     const accuracy = summary.accuracy.toFixed(1);
@@ -326,7 +326,7 @@ _Powered by JEEnie — AI-Powered JEE/NEET Prep_
               <CardContent className="p-4 sm:p-6">
                 <div className="flex items-center justify-between mb-3 sm:mb-4">
                   <Trophy className="w-8 h-8 sm:w-10 sm:h-10 md:w-12 md:h-12 opacity-90" />
-                  <div className="text-right"><div className="text-xs sm:text-sm opacity-75">Marking: {testResult.paperHash && (testResult.scoreSummary?.exam==="JEE Advanced" || paperByHash(testResult.paperHash)?.year===2020)?"By section":/CET/i.test(testResult.scoreSummary?.exam || (testResult as any).examPattern || '') ? '+1 / +2 by subject' : '+' + stats?.marking?.correctMarks}{!(testResult.paperHash && (testResult.scoreSummary?.exam==='JEE Advanced' || paperByHash(testResult.paperHash)?.year===2020)) && stats?.marking?.incorrectMarks ? ` | ${stats.marking.incorrectMarks}` : ''}</div></div>
+                  <div className="text-right"><div className="text-xs sm:text-sm opacity-75">Marking: {testResult.paperHash && (testResult.scoreSummary?.exam==="JEE Advanced" || [2020,2021].includes(paperByHash(testResult.paperHash)?.year??0))?"By section":/CET/i.test(testResult.scoreSummary?.exam || (testResult as any).examPattern || '') ? '+1 / +2 by subject' : '+' + stats?.marking?.correctMarks}{!(testResult.paperHash && (testResult.scoreSummary?.exam==='JEE Advanced' || [2020,2021].includes(paperByHash(testResult.paperHash)?.year??0))) && stats?.marking?.incorrectMarks ? ` | ${stats.marking.incorrectMarks}` : ''}</div></div>
                 </div>
                 <div className="text-center mb-3 sm:mb-4">
                   <div className="text-2xl sm:text-3xl md:text-4xl font-bold mb-1 sm:mb-2">{stats?.earnedMarks} / {stats?.totalMarks}</div>
@@ -433,7 +433,7 @@ _Powered by JEEnie — AI-Powered JEE/NEET Prep_
                             <span className="font-medium text-sm">Question {index + 1}</span>
                             {testResult.paperHash && <Button size="sm" variant="outline" aria-pressed={zoom===index} onClick={()=>setZoom(zoom===index?null:index)}>{zoom===index?'Fit':'Zoom'}</Button>}
                             <div className="flex items-center space-x-2">
-                               {result.points!=null ? <Badge variant="outline">{result.points>0?'+':''}{result.points} {Math.abs(result.points)===1?'mark':'marks'}</Badge> : (() => { const s = getSubjectMarking(String((testResult as any).examPattern || ''), (result as any).subject); return result.isCorrect ? (
+                               {result.correctOption?.startsWith("Unscored") ? <Badge variant="outline">Unscored · disputed key</Badge> : result.points!=null ? <Badge variant="outline">{result.points>0?'+':''}{result.points} {Math.abs(result.points)===1?'mark':'marks'}</Badge> : (() => { const s = getSubjectMarking(String((testResult as any).examPattern || ''), (result as any).subject); return result.isCorrect ? (
                                 <Badge className="bg-green-100 text-green-800"><CheckCircle className="w-3 h-3 mr-1" />+{s.correctMarks} marks</Badge>
                               ) : result.selectedOption ? (
                                 <Badge variant="destructive"><XCircle className="w-3 h-3 mr-1" />{s.incorrectMarks} marks</Badge>

@@ -1,17 +1,18 @@
 import {supabase} from '@/integrations/supabase/client';
-import {frameDigests,unpackMainFrames} from './mainFrames';
+import {archiveFrames,frameDigests,unpackMainFrames} from './mainFrames';
 import advanced from './advanced2025.json';
-import {isAdvanced,paperByHash,rules} from './jeePaper';
+import {archiveByHash,isAdvanced,paperByHash,rules} from './jeePaper';
 
 let latest: {hash:string; data:Promise<string[][]>} | undefined;
 
 async function load(hash:string) {
   const p=paperByHash(hash);
   if(!p) throw Error('Unknown paper');
-  if(frameDigests[hash]) {
+  if(archiveByHash.has(hash)||frameDigests[hash]) {
     const {data,error}=await supabase.rpc('main_frames' as never,{p_hash:hash} as never)
       .abortSignal(AbortSignal.timeout(30000));
     if(error) throw Error('Paper image download failed');
+    if(archiveByHash.has(hash))return archiveFrames(data,hash,p.key.length);
     return unpackMainFrames(data,frameDigests[hash],p.key.length===90?30:25);
   }
   const [reader,source]=await Promise.all([

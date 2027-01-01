@@ -1,4 +1,4 @@
-import {catalogFor,paperByHash} from '@/lib/jeePaper';
+import {catalogFor,paperByHash,hasOptional,maximumMarks,archiveByHash} from '@/lib/jeePaper';
 import {useShiftHistory} from '@/lib/shiftStore';
 import {ShiftHistory} from '@/components/test/ShiftHistory';
 import ShiftMock from '@/components/ShiftMock';
@@ -90,7 +90,7 @@ const TestPage: React.FC = () => {
   const testGridClass = hasProAccess
     ? 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 sm:gap-5 py-2 sm:py-4'
     : 'grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5 py-2 sm:py-4';
-  const pyqYearLimit = hasProAccess ? 10 : FREE_LIMITS.pyqYears;
+  const pyqYearLimit = hasProAccess ? (pyqExam==='JEE Mains'||!pyqExam ? 14 : 10) : FREE_LIMITS.pyqYears;
   const [papers, setPapers] = useState<PaperSet[]>([]);
   const [session, setSession] = useState('');
   const [archiveStatus, setArchiveStatus] = useState<'loading'|'failed'|'ready'>('loading');
@@ -999,15 +999,17 @@ const TestPage: React.FC = () => {
                   </div>}
                   {chosen && <div className="rounded-xl bg-[#e6eeff] text-[#013062] p-4 text-sm">
                      {chosen.hash ? <>
-                      <strong>{chosen.ids.length} questions · {minutes} min · {pyqExam==='JEE Advanced'?180:300} marks</strong>
+                      <strong>{chosen.ids.length} questions · {minutes} min · {maximumMarks(paperByHash(chosen.hash)!)} marks</strong>
                       <p className="mt-1">{pyqExam==='JEE Advanced'?
                         'Each subject has four sections. Single correct +3/−1, multiple correct +4/−2 with partial credit, numerical +4/0, matching +4/−1. Round numerical answers to two decimal places when needed.' :
-                        paperByHash(chosen.hash)?.key.length===90 ?
+                        chosen.year<2020 ? 'All 90 questions are multiple choice. Correct +4, incorrect −1, skipped 0.' :
+                        chosen.year===2021 ? 'Each subject has 20 MCQs (+4/−1) and 10 numerical questions (+4/0). Choose up to 5 numerical questions per subject.' :
+                        hasOptional(paperByHash(chosen.hash)) ?
                         'Attempt 75 of 90 questions. In each subject answer 20 MCQs and choose up to 5 of 10 numerical questions. Correct +4, incorrect −1, skipped 0. Clear an answer to switch your selection.' :
                         paperByHash(chosen.hash)?.year===2020 ?
                         'Physics, Chemistry and Mathematics each have 20 multiple-choice questions (+4/−1) and 5 numerical questions (+4/0). Decimal answers are allowed.' :
-                        'Each subject has 20 multiple-choice and 5 integer questions. Correct +4, incorrect −1, skipped 0. Official key exceptions apply.'}</p>
-                      {chosen.session.includes('Jan') && <p>Archived copy · NTA final key</p>}
+                        'Each subject has 20 multiple-choice and 5 integer questions. Correct +4, incorrect −1, skipped 0. '}</p>
+                      {archiveByHash.has(chosen.hash) ? <p>{archiveByHash.get(chosen.hash)?.source} · Publisher key. {paperByHash(chosen.hash)?.key.includes('U') && 'Disputed questions are excluded from the score.'}</p> : chosen.session.includes('Jan') && <p>Archived copy · NTA final key</p>}
                     </> : <><strong>{chosen.ids.length} questions available · {minutes} min · Practice</strong>
                     <p className="mt-1">Includes available questions only. Original order and completeness are unverified.
                       Practice scoring {pyqExam === 'MH-CET' ? 'uses subject marks without penalties' : 'uses +4 / −1 without partial credit'}.</p></>}
@@ -1281,7 +1283,7 @@ const TestPage: React.FC = () => {
                   <div className="absolute top-3 right-3 sm:top-4 sm:right-4 z-10">
                     <Badge className="bg-[#013062] text-white border-0 shadow-md text-xs">
                       <Calendar className="w-3 h-3 mr-1" />
-                      {!usageChecked ? 'Checking access…' : hasProAccess ? 'Up to 10 available years' : `${FREE_LIMITS.pyqYears} recent years`}
+                      {!usageChecked ? 'Checking access…' : hasProAccess ? 'All available JEE Main years' : `${FREE_LIMITS.pyqYears} recent years`}
                     </Badge>
                   </div>
 

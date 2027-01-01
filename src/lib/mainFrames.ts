@@ -23,3 +23,34 @@ export async function unpackMainFrames(payload:unknown, expected:string, size:25
     return result;
   });
 }
+
+// Each question has a little-endian fragment count followed by length-prefixed WebPs.
+export async function archiveFrames(payload:unknown, hash:string, count:number) {
+  if(typeof payload!=='string')throw Error('Missing paper');
+  const raw=atob(payload);
+  const bytes=Uint8Array.from(raw,c=>c.charCodeAt(0));
+  const digest=await crypto.subtle.digest('SHA-256',bytes);
+  if(Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('')!==hash)
+    throw Error('Paper digest mismatch');
+  const view=new DataView(bytes.buffer);
+  let offset=0;
+  function next(){
+    const n=view.getUint32(offset,true);
+    offset+=4;
+    if(!n || n>bytes.length-offset)throw Error('Incomplete question');
+    return n;
+  }
+  const rows=Array.from({length:count},()=>{
+    const parts=next();
+    if(parts>20)throw Error('Invalid question');
+    return Array.from({length:parts},()=>{
+      const len=next();
+      const part=raw.slice(offset,offset+len);
+      offset+=len;
+      if(!part.startsWith('RIFF')||part.slice(8,12)!=='WEBP')throw Error('Invalid image');
+      return 'data:image/webp;base64,'+btoa(part);
+    });
+  });
+  if(offset!==bytes.length)throw Error('Unexpected question count');
+  return rows;
+}

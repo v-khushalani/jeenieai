@@ -19,6 +19,10 @@ export function usePaperMedia(hash?:string) {
 }
 
 export function PaperImage({row,option}:{row:string[];option?:string}) {
+  if(row[0]?.startsWith('data:image/webp;')) {
+    if(option)return <span>Option {'ABCD'.indexOf(option)+1}</span>;
+    return <div className="bg-white">{row.map((src,i)=><img key={i} src={src} alt={'Question and diagrams, part '+(i+1)} className="block max-w-full h-auto"/>)}</div>;
+  }
   const index=option?'ABCD'.indexOf(option)+1:0;
   return <img src={row[index]} alt={option?'Option '+option:'Question and diagrams'}
     className="block max-w-full h-auto bg-white rounded p-1" loading="lazy"/>;

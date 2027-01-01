@@ -1,5 +1,5 @@
 import { PaperImage,usePaperMedia } from '@/components/test/PaperMedia';
-import { evaluatePaper,paperByHash,rules } from '@/lib/jeePaper';
+import { evaluatePaper,hasOptional, paperByHash,rules } from '@/lib/jeePaper';
 import { snapshot, examScore } from '@/lib/examScore';
 import { evaluateTest, validationClient } from '@/lib/testEvaluation';
 import React, { useState, useEffect } from "react";
@@ -278,7 +278,7 @@ const TestAttemptPage = () => {
     }));
   };
 
-  const optionalPaper=paperByHash(testSession?.paperHash)?.key.length===90;
+  const optionalPaper=hasOptional(paperByHash(testSession?.paperHash));
   const sectionStart=Math.floor(currentQuestionIndex/30)*30+20;
   const sectionCount=testSession?.questions.slice(sectionStart,sectionStart+10)
     .filter(q=>userAnswers[q.id]?.selectedOption).length ?? 0;
@@ -653,7 +653,7 @@ const TestAttemptPage = () => {
                       {isNta && (
                         <>
                           <Badge variant="secondary">{activeSubject} · {activeSection}</Badge>
-                          <Badge variant="outline">+{ntaMarking.correctMarks} / {ntaMarking.incorrectMarks}</Badge>
+                          <Badge variant="outline">{sourcePaper?.key[currentQuestionIndex]==="U" ? "Unscored · disputed key" : `+${ntaMarking.correctMarks} / ${ntaMarking.incorrectMarks}`}</Badge>
                         </>
                       )}
                     </div>
