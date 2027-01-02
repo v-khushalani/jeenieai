@@ -121,7 +121,7 @@ export function PDFQuestionExtractor() {
           .from("chapters")
           .select("subject");
         const unique = [...new Set((data || []).map(c => c.subject).filter(Boolean))].sort();
-        setAvailableSubjects(unique.length > 0 ? unique : (PROGRAM_SUBJECTS[normalizeProgram(selectedExam)] || PROGRAM_SUBJECTS['Class']));
+        setAvailableSubjects(unique.length > 0 ? unique : (PROGRAM_SUBJECTS[normalizeProgram(exam)] || PROGRAM_SUBJECTS['Class']));
         return;
       }
 
@@ -140,11 +140,11 @@ export function PDFQuestionExtractor() {
           .select("subject")
           .eq("batch_id", batchId);
         const unique = [...new Set((chData || []).map(c => c.subject).filter(Boolean))].sort();
-        setAvailableSubjects(unique.length > 0 ? unique : (PROGRAM_SUBJECTS[normalizeProgram(selectedExam)] || PROGRAM_SUBJECTS['Class']));
+        setAvailableSubjects(unique.length > 0 ? unique : (PROGRAM_SUBJECTS[normalizeProgram(exam)] || PROGRAM_SUBJECTS['Class']));
       }
     } catch (err) {
       logger.error("Error fetching subjects:", err);
-      setAvailableSubjects(PROGRAM_SUBJECTS[normalizeProgram(selectedExam)] || PROGRAM_SUBJECTS['Class']);
+      setAvailableSubjects(PROGRAM_SUBJECTS[normalizeProgram(exam)] || PROGRAM_SUBJECTS['Class']);
     } finally {
       setLoadingSubjects(false);
     }

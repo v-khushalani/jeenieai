@@ -8,7 +8,13 @@
   },
   "overrides": {
     "flatted": "3.4.2",
-    "serialize-javascript": ">=7.0.3"
+    "serialize-javascript": ">=7.0.3",
+    "workbox-build": {
+      "glob": "^15.0.19"
+    },
+    "@tailwindcss/typography": {
+      "postcss-selector-parser": "^7.1.1"
+    }
   },
   "scripts": {
     "predev": "tsx scripts/generate-sitemap.ts || true",
@@ -17,8 +23,8 @@
     "build": "vite build",
     "build:dev": "vite build --mode development",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit",
-    "check": "eslint . && tsc --noEmit",
+    "typecheck": "tsc -p tsconfig.app.json --noEmit",
+    "check": "eslint . && tsc -p tsconfig.app.json --noEmit",
     "repair:chapters": "node scripts/reassign-skewed-chapters.mjs",
     "report:mapping": "node scripts/report-mapping-coverage.mjs",
     "bulk:import-hf": "tsx scripts/bulk-import-hf-dataset.ts",
@@ -88,9 +94,9 @@
     "html-to-image": "^1.11.13",
     "input-otp": "^1.4.2",
     "jspdf": "^4.2.1",
-    "katex": "^0.16.47",
+    "katex": "^0.19.8",
     "lucide-react": "^0.577.0",
-    "mammoth": "1.8.0",
+    "mammoth": "^1.13.1",
     "mixpanel-browser": "^2.79.0",
     "papaparse": "^5.5.4",
     "pdfjs-dist": "^4.10.38",
@@ -101,9 +107,10 @@
     "react-dom": "^18.3.1",
     "react-hook-form": "^7.76.1",
     "react-markdown": "^10.1.0",
-    "react-pdf": "9.1.1",
+    "react-pdf": "^10.5.0",
     "react-resizable-panels": "^2.1.9",
-    "react-router-dom": "^6.30.3",
+    "react-router-dom": "^7.18.8",
+    "read-excel-file": "^9.3.35",
     "recharts": "^2.15.4",
     "remark-gfm": "^4.0.1",
     "sonner": "^1.7.4",
@@ -120,8 +127,7 @@
     "workbox-precaching": "^7.4.1",
     "workbox-routing": "^7.4.1",
     "workbox-strategies": "^7.4.1",
-    "xlsx": "^0.18.5",
-    "zod": "^3.25.76"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.4",
@@ -143,7 +149,6 @@
     "@vitest/coverage-v8": "^4.1.7",
     "@vitest/ui": "^4.1.7",
     "caniuse-lite": "^1.0.30001793",
-    "drizzle-kit": "^0.31.10",
     "drizzle-orm": "^0.45.2",
     "eslint": "^9.39.4",
     "eslint-plugin-react-hooks": "^5.2.0",

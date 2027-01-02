@@ -28,6 +28,15 @@ async function inventory(pattern: ExamPattern, pyq: boolean) {
 
 export async function pastPapers(pattern: ExamPattern, limit: number) {
   if (pattern.name.startsWith('JEE')) return catalogFor(pattern.name,limit);
+  if (pattern.name === 'NEET') {
+    const { data, error } = await supabase.rpc('neet_pyq_inventory' as never);
+    if (!error && Array.isArray(data)) {
+      const rows: Entry[] = (data as unknown as [string,string,string,string,string,number,number,string,number][]).map(
+        ([id,subject,question_type,exam,pyq_exam,pyq_year,year,pyq_session,identity]) =>
+          ({id,subject,question_type,exam,pyq_exam,pyq_year,year,pyq_session,is_pyq:true,content_hash:String(identity)}));
+      return archive(rows, pattern, limit);
+    }
+  }
   return archive(await inventory(pattern,true), pattern, limit);
 }
 

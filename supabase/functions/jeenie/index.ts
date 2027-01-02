@@ -107,11 +107,15 @@ serve(async (req) => {
       );
     }
 
-    // ── Peek body once so we can branch (roast mode bypasses quota/dedupe/char-cap)
+    // ── Peek body once so we can branch (roast has its own atomic quota)
     const body = await req.json().catch(() => ({}));
 
     // ── ROAST MODE: server-built prompt, no input cap, no dedupe, high temp.
     if (body?.mode === "roast") {
+      const {data: reserved,error: quotaError}=await supabase.rpc("reserve_roast",{p_actor:user.id});
+      if (quotaError || reserved !== true) {
+        return Response.json({response:"Take a break and try again later.",content:"",quota_exhausted:true,suggestions:[]},{headers:corsHeaders,status:quotaError?503:429});
+      }
       const topic = String(body?.topic || "").slice(0, 120) || "this chapter";
       const accuracy = Number(body?.accuracy ?? 0);
       const excludeRoasts: string[] = Array.isArray(body?.excludeRoasts)

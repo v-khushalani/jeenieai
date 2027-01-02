@@ -124,17 +124,17 @@ export const initializePayment = async (
       
       // Theme customization
       theme: {
-        color: '#2563EB' // Brand blue – Razorpay requires hex
+        color: '#013062' // Brand blue – Razorpay requires hex
       },
       
       // Payment success handler
       handler: async (response: any) => {
-        logger.info('Payment successful', response);
+        logger.info('Payment callback received');
         
         try {
           // Verify payment signature
           logger.info('Verifying payment...');
-          const { data: verifyData, error: verifyError } = await supabase.functions.invoke(
+          const verify = () => supabase.functions.invoke(
             'verify-payment',
             {
               body: {
@@ -146,18 +146,25 @@ export const initializePayment = async (
             }
           );
 
+          let result = await verify();
+          for (const delay of [1500, 3000, 6000, 10000]) {
+            if (!result.data?.pending || result.error) break;
+            await new Promise(resolve => setTimeout(resolve, delay));
+            result = await verify();
+          }
+          const { data: verifyData, error: verifyError } = result;
           if (verifyError) {
             logger.error('Verification error (network/edge):', verifyError);
             throw new Error(`Payment verification failed: ${verifyError.message}`);
           }
 
-          if (!verifyData || (verifyData as any).success === false) {
+          if (verifyData?.success !== true) {
             logger.error('Verification failed (app-level):', verifyData);
             const reason = (verifyData as any)?.error || 'Payment verification failed on server. Please contact support.';
             throw new Error(reason);
           }
 
-          logger.info('Payment verified', verifyData);
+          logger.info('Payment verified');
 
           // Invalidate local API cache so UI reflects new subscription immediately
           try {

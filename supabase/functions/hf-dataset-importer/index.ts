@@ -1,3 +1,4 @@
+import { authorizeMaintenance } from "../_shared/adminGuard.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
@@ -301,6 +302,13 @@ async function upsertOneBySlug<T extends { slug: string }>(admin: any, table: st
 
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+
+  const workerKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const internal = workerKey && req.headers.get("Authorization") === "Bearer "+workerKey;
+  if (!internal) {
+    const denied = await authorizeMaintenance(req, corsHeaders);
+    if (denied) return denied;
+  }
 
   try {
     const body = await req.json().catch(() => ({}));

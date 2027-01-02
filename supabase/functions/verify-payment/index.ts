@@ -81,35 +81,26 @@ serve(async (req) => {
       )
     }
 
-    // Idempotency: if this order is already marked paid, do NOT re-extend the
-    // subscription end date or re-credit the user. Just return success so the
-    // client (which may retry on flaky networks) sees the same outcome.
-    if (paymentOrder.status === 'paid' && paymentOrder.razorpay_payment_id) {
-      return new Response(
-        JSON.stringify({ success: true, alreadyProcessed: true }),
-        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }
-      )
-    }
-
-
-    const duration = plan.duration_days
-    const endDate = new Date()
-    endDate.setDate(endDate.getDate() + duration)
-
-    await supabase.from('payments').update({
-      razorpay_payment_id,
-      razorpay_signature,
-      status: 'paid',
-    }).eq('razorpay_order_id', razorpay_order_id)
-
-    await supabase.from('profiles').update({
-      subscription_end_date: endDate.toISOString(),
-      is_premium: true,
-      subscription_tier: plan.tier, // 'pro' | 'pro_plus' — single source of truth
-      subscription_plan: plan.id,
-      subscription_status: 'active',
-    }).eq('id', user.id)
-
+    if (paymentOrder.plan_id !== planId || !/^pay_[a-zA-Z0-9]+$/.test(razorpay_payment_id)) throw new Error('Order mismatch')
+    const keyId = Deno.env.get('RAZORPAY_KEY_ID')
+    if (!keyId) throw new Error('Payment provider unavailable')
+    const response = await fetch('https://api.razorpay.com/v1/payments/'+encodeURIComponent(razorpay_payment_id), {
+      headers:{Authorization:'Basic '+btoa(keyId+':'+RAZORPAY_KEY_SECRET)},signal:AbortSignal.timeout(10000)
+    })
+    if (!response.ok) throw new Error('Provider lookup failed')
+    const captured = await response.json()
+    if (captured.id !== razorpay_payment_id || captured.order_id !== razorpay_order_id ||
+        captured.amount !== Number(paymentOrder.amount) || captured.currency !== 'INR') throw new Error('Payment mismatch')
+    if (captured.status !== 'captured' || !captured.captured) return Response.json({
+      success:false,pending:captured.status==='authorized',error:'Payment has not been confirmed. Please do not pay again. Contact support if debited.'
+    }, {headers:corsHeaders})
+    const {data: activation,error: activationError} = await supabase.rpc('activate_verified_order',{
+      p_actor:user.id,p_order:razorpay_order_id,p_payment:razorpay_payment_id,p_signature:razorpay_signature,
+      p_amount:captured.amount,p_currency:captured.currency,p_plan:planId
+    })
+    if (activationError || !activation) throw new Error('Activation pending')
+    if (activation.alreadyProcessed) return Response.json({success:true,alreadyProcessed:true},{headers:corsHeaders})
+    const endDate = new Date(activation.expiry)
 
     // Record promo redemption if any
     try {

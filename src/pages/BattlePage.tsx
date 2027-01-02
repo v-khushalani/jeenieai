@@ -200,7 +200,7 @@ const BattlePage: React.FC = () => {
       }));
     }, delayMs);
     return clearCPUTimer;
-  }, [phase, currentIndex, currentQuestion?.id]);
+  }, [phase, currentIndex, currentQuestion]);
 
   // ── Matchmaking entry ──
   const findMatch = async () => {

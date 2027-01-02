@@ -22,14 +22,9 @@ interface ComparisonRow { feature: string; free: Cell; pro: Cell; proPlus: Cell;
 const COMPARISON: ComparisonRow[] = [
   { feature: 'Daily practice questions', free: '15/day', pro: 'Unlimited', proPlus: 'Unlimited' },
   { feature: 'Mock tests', free: '2/month', pro: 'Unlimited', proPlus: 'Unlimited' },
-  { feature: 'AI Doubt Solver', free: false, pro: 'Limited access', proPlus: 'Unlimited access' },
-  { feature: 'AI Study Planner', free: false, pro: true, proPlus: 'Adaptive' },
-  { feature: 'AI Rank Predictor', free: false, pro: false, proPlus: true },
-  { feature: 'Performance analytics', free: 'Basic', pro: 'Advanced', proPlus: 'AI-powered' },
-  { feature: 'Educator PPTs', free: false, pro: false, proPlus: true },
-  { feature: 'Interactive Animations', free: false, pro: false, proPlus: true },
-  { feature: 'Leaderboard & badges', free: true, pro: true, proPlus: true },
-  { feature: 'Create group tests', free: '2/month', pro: 'Unlimited', proPlus: 'Unlimited' },
+  { feature: 'AI doubts per day', free: '5', pro: '20', proPlus: '50' },
+  { feature: 'AI doubts per month', free: '50', pro: '400', proPlus: '1,000' },
+  { feature: 'JEE Main PYQ years', free: '2 recent', pro: '14', proPlus: '14' },
 ];
 
 interface PerPlanResult {
@@ -218,7 +213,7 @@ const SubscriptionPlansPage = () => {
         {!monthly && <div className="mb-4" />}
 
         <ul className="space-y-1.5 mb-5 min-h-[120px]">
-          {plan.features.slice(0, 6).map((f, i) => (
+          {COMPARISON.map(row => row.feature + ' · ' + (opts.tier === 'pro_plus' ? row.proPlus : row.pro)).map((f, i) => (
             <li key={i} className="text-xs text-foreground flex items-start gap-1.5">
               <Check className="w-3.5 h-3.5 text-green-500 shrink-0 mt-0.5" /> <span>{f}</span>
             </li>
@@ -343,7 +338,7 @@ const SubscriptionPlansPage = () => {
                       <ul className="space-y-1.5 mb-5 min-h-[120px]">
                         <li className="text-xs text-foreground flex items-start gap-1.5"><Check className="w-3.5 h-3.5 text-green-500 shrink-0 mt-0.5" /> 15 questions/day</li>
                         <li className="text-xs text-foreground flex items-start gap-1.5"><Check className="w-3.5 h-3.5 text-green-500 shrink-0 mt-0.5" /> 2 mock tests/month</li>
-                        <li className="text-xs text-foreground flex items-start gap-1.5"><Check className="w-3.5 h-3.5 text-green-500 shrink-0 mt-0.5" /> Leaderboard & badges</li>
+                        <li className="text-xs text-foreground flex items-start gap-1.5"><Check className="w-3.5 h-3.5 text-green-500 shrink-0 mt-0.5" /> 5 AI doubts/day · 50/month</li>
                         <li className="text-xs text-foreground flex items-start gap-1.5"><Check className="w-3.5 h-3.5 text-green-500 shrink-0 mt-0.5" /> Basic analytics</li>
                       </ul>
                       <Button variant="outline" onClick={() => navigate('/dashboard')} className="w-full h-10 text-sm font-semibold">
@@ -373,7 +368,7 @@ const SubscriptionPlansPage = () => {
                   <ul className="space-y-1.5 mb-5 min-h-[120px]">
                     <li className="text-xs text-foreground flex items-start gap-1.5"><Check className="w-3.5 h-3.5 text-green-500 shrink-0 mt-0.5" /> 15 questions/day</li>
                     <li className="text-xs text-foreground flex items-start gap-1.5"><Check className="w-3.5 h-3.5 text-green-500 shrink-0 mt-0.5" /> 2 mock tests/month</li>
-                    <li className="text-xs text-foreground flex items-start gap-1.5"><Check className="w-3.5 h-3.5 text-green-500 shrink-0 mt-0.5" /> Leaderboard & badges</li>
+                    <li className="text-xs text-foreground flex items-start gap-1.5"><Check className="w-3.5 h-3.5 text-green-500 shrink-0 mt-0.5" /> 5 AI doubts/day · 50/month</li>
                     <li className="text-xs text-foreground flex items-start gap-1.5"><Check className="w-3.5 h-3.5 text-green-500 shrink-0 mt-0.5" /> Basic analytics</li>
                   </ul>
                   <Button variant="outline" onClick={() => navigate('/dashboard')} className="w-full h-10 text-sm font-semibold">

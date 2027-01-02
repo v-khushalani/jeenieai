@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Papa from 'papaparse';
-import * as XLSX from 'xlsx';
+
 import { toast } from 'sonner';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -318,10 +318,15 @@ export function BulkCsvUploader() {
 
       if (/\.(xlsx|xls)$/i.test(file.name)) {
         try {
-          const buf = await file.arrayBuffer();
-          const wb = XLSX.read(buf, { type: 'array' });
-          const sheet = wb.Sheets[wb.SheetNames[0]];
-          const json = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: '', raw: false });
+          if (/\.xls$/i.test(file.name)) {
+            toast.error('Save legacy .xls as .xlsx or CSV before uploading');
+            setLoading(false);
+            return;
+          }
+          const { readSheet } = await import('read-excel-file/browser');
+          const [headers, ...rows] = await readSheet(file);
+          if (!headers?.length) throw new Error('Missing header row');
+          const json = rows.map(row => Object.fromEntries(headers.map((header, i) => [String(header ?? ''), row[i] ?? ''])));
           const normalised = json.map((r) => {
             const out: Record<string, string> = {};
             Object.entries(r).forEach(([k, v]) => {
@@ -571,7 +576,7 @@ export function BulkCsvUploader() {
               <input
                 ref={fileRef}
                 type="file"
-                accept=".csv,text/csv,.xlsx,.xls"
+                accept=".csv,text/csv,.xlsx"
                 className="hidden"
                 onChange={(e) => {
                   const f = e.target.files?.[0];

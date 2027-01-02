@@ -956,7 +956,7 @@ const TestPage: React.FC = () => {
                     Select Exam
                   </h3>
                   <FilterPills
-                    options={["JEE Mains", "JEE Advanced", "NEET", "MH-CET"]}
+                    options={["JEE Mains", "JEE Advanced", "NEET"]}
                     selected={pyqExam}
                     onSelect={exam => {
                       if (exam !== pyqExam && !loading) {

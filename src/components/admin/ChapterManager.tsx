@@ -402,7 +402,7 @@ const ChapterManager = () => {
         question_count: publicCount > 0 ? publicCount : internalCount,
       };
     }));
-  }, [selectedSubject, getCurrentBatchId, filterExam]);
+  }, [selectedSubject, getCurrentBatchId]);
 
   useEffect(() => {
     fetchChapters();

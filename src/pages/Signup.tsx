@@ -70,7 +70,7 @@ const Signup = () => {
 
     if (!validationResult.success) {
       // Show first validation error
-      const firstError = validationResult.error.errors[0];
+      const firstError = validationResult.error.issues[0];
       toast({ 
         title: "Validation Error", 
         description: firstError.message, 

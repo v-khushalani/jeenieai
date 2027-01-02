@@ -117,18 +117,15 @@ const PricingModal: React.FC<PricingModalProps> = ({
   const comparison = isProPlusUpsell
     ? [
         { feature: 'JEEnie AI doubts/day', free: '20', pro: '50' },
-        { feature: 'Previous-Year Qs', free: false, pro: true },
-        { feature: 'Smart Notes (save AI replies)', free: false, pro: true },
-        { feature: 'Deep / Master mode', free: 'Limited', pro: '✓' },
-        { feature: 'Educator PPTs & sims', free: false, pro: true },
+        { feature: 'AI doubts/month', free: '400', pro: '1,000' },
+        { feature: 'JEE Main PYQ years', free: '14', pro: '14' },
       ]
     : [
         { feature: 'Questions/Day', free: FREE_LIMITS.questionsPerDay.toString(), pro: '∞' },
         { feature: 'Mock Tests', free: `${FREE_LIMITS.testsPerMonth}/mo`, pro: '∞' },
         { feature: 'JEEnie AI doubts/day', free: '5', pro: '20 (Pro) • 50 (Pro+)' },
-        { feature: 'Previous-Year Qs', free: `${FREE_LIMITS.pyqYears} recent yrs`, pro: '5 yrs (Pro) • 10 yrs (Pro+)' },
-        { feature: 'Study Planner', free: false, pro: true },
-        { feature: 'Analytics', free: false, pro: true },
+        { feature: 'AI doubts/month', free: '50', pro: '400 (Pro) • 1,000 (Pro+)' },
+        { feature: 'JEE Main PYQ years', free: String(FREE_LIMITS.pyqYears), pro: '14' },
       ];
 
   useEffect(() => {

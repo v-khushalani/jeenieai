@@ -403,5 +403,3 @@ export function buildRoastPrompt(opts: {
     `Return ONLY the roast sentence. Nothing else.`,
   ].filter(Boolean).join("\n");
 }
-
-
