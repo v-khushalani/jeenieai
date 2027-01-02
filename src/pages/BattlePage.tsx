@@ -107,7 +107,7 @@ const BattlePage: React.FC = () => {
     if (!ids.length) return [] as BattleQuestion[];
     const { data } = await supabase
       .from('questions')
-      .select('id, question, question_text, option_a, option_b, option_c, option_d, correct_option, correct_options, question_type')
+      .select('id, question, question_text, option_a, option_b, option_c, option_d, question_type')
       .in('id', ids);
     if (!data) return [];
     const ordered = ids.map(id => (data as BattleQuestion[]).find(q => q.id === id)).filter(Boolean) as BattleQuestion[];
@@ -120,7 +120,7 @@ const BattlePage: React.FC = () => {
     // Grab a small batch, then randomly pick 5
     const { data, error } = await supabase
       .from('questions')
-      .select('id, question, question_text, option_a, option_b, option_c, option_d, correct_option, correct_options, question_type')
+      .select('id, question, question_text, option_a, option_b, option_c, option_d, question_type')
       .eq('is_active', true)
       .eq('question_type', 'single_correct')
       .limit(80);
@@ -298,10 +298,7 @@ const BattlePage: React.FC = () => {
   }, [players, lastResult, currentIndex, phase]);
 
   // ── CPU-mode local scoring ──
-  const scoreLocalAnswer = (letter: string | null) => {
-    if (!currentQuestion) return { isCorrect: false, points: -20 };
-    const correctLetter = (currentQuestion.correct_option || currentQuestion.correct_options?.[0] || '').toUpperCase();
-    const isCorrect = !!letter && letter.toUpperCase() === correctLetter;
+  const scoreLocalAnswer = (isCorrect: boolean) => {
     setPlayers(prev => prev.map(p => {
       if (p.user_id !== user?.id) return p;
       if (isCorrect) {
@@ -324,7 +321,7 @@ const BattlePage: React.FC = () => {
 
     if (modeRef.current === 'bot') {
       if (!lastResultRef.current) {
-        const res = scoreLocalAnswer(null);
+        const res = scoreLocalAnswer(false);
         setLastResult(res);
         lastResultRef.current = res;
       }
@@ -365,7 +362,13 @@ const BattlePage: React.FC = () => {
 
     try {
       if (modeRef.current === 'bot') {
-        const res = scoreLocalAnswer(letter);
+        const { data, error } = await supabase.rpc('validate_practice_answer', {
+          p_question_id: currentQuestion.id, p_selected_options: [letter], p_numerical_answer: null,
+        });
+        const result = data as {is_correct?: boolean; error?: string} | null;
+        if (error || result?.error || typeof result?.is_correct !== 'boolean') throw error || Error('Answer unavailable');
+        const res = scoreLocalAnswer(result.is_correct);
+        lastResultRef.current = res;
         setLastResult(res);
         // do not auto-advance — wait for bot via effect
       } else if (battleId) {

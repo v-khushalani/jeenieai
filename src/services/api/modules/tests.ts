@@ -386,13 +386,16 @@ export const testsAPI = {
     timeSpent: number
   ): Promise<ApiResponse<{ isCorrect: boolean; pointsEarned: number }>> {
     try {
-      // Get the correct answer
-      const { data: question } = await questionsAPI.getById(questionId);
-      if (!question) {
-        return { data: null, error: { message: 'Question not found', code: 'NOT_FOUND' } };
-      }
-
-      const isCorrect = selectedOption === question.correct_option;
+      const numeric = selectedOption.startsWith('NUM:');
+      const value = selectedOption.slice(4).trim();
+      if (numeric && (!value || !Number.isFinite(Number(value)))) throw Error('Invalid numerical response');
+      const { data, error } = await apiClient.rawClient.rpc('validate_practice_answer', {
+        p_question_id: questionId, p_selected_options: numeric ? null : selectedOption.split(','),
+        p_numerical_answer: numeric ? Number(value) : null,
+      });
+      const grade = data as {is_correct?: boolean; error?: string} | null;
+      if (error || grade?.error || typeof grade?.is_correct !== 'boolean') throw error || Error('Answer unavailable');
+      const isCorrect = grade.is_correct;
       // Tests should NOT award or deduct JEEnie points. Keep pointsEarned 0.
       const pointsEarned = 0;
 

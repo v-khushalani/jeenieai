@@ -24,7 +24,7 @@ export const runSmokeTests = async () => {
     // 2. Database Connectivity
     const { count, error: dbError } = await supabase
       .from('questions')
-      .select('*', { count: 'exact', head: true })
+      .select('id', { count: 'exact', head: true })
       .limit(1);
     results.database = !dbError && count !== null;
 

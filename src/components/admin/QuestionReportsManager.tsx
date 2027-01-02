@@ -126,7 +126,7 @@ export const QuestionReportsManager: React.FC = () => {
 
   const startEditing = async (questionId: string) => {
     const { data, error } = await supabase
-      .from('questions')
+      .from('admin_question_review')
       .select('question, option_a, option_b, option_c, option_d, correct_option, explanation')
       .eq('id', questionId)
       .single();

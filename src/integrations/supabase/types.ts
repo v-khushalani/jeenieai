@@ -3601,6 +3601,13 @@ export type Database = {
         }
         Relationships: []
       }
+      admin_question_review: {
+        Row: Pick<Database["public"]["Tables"]["questions"]["Row"],
+          "id" | "question" | "question_text" | "question_image_url" | "option_a" | "option_b" | "option_c" | "option_d" |
+          "option_a_image_url" | "option_b_image_url" | "option_c_image_url" | "option_d_image_url" |
+          "correct_option" | "explanation" | "explanation_image_url" | "subject" | "chapter" | "text_quality" | "is_active">
+        Relationships: []
+      }
       questions_public: {
         Row: {
           chapter: string | null
