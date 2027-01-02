@@ -157,6 +157,9 @@ const TestPage: React.FC = () => {
                 const isLocalOnly = session.id.startsWith('local-');
                 const completedDate = session.completed_at ? new Date(session.completed_at) : session.started_at ? new Date(session.started_at) : new Date(session.created_at);
                 const statusLabel = session.status || (session.completed_at ? 'completed' : 'in_progress');
+                const unfinished = statusLabel === 'in_progress';
+                const canResume = unfinished && resumePaper?.sessionId === session.id;
+                const stale = unfinished && !canResume && Date.now() - completedDate.getTime() > 86400000;
                 return (
                   <div
                     key={session.id}
@@ -172,7 +175,7 @@ const TestPage: React.FC = () => {
                         </p>
                         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                           <span>{completedDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
-                          <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4 capitalize">{statusLabel}</Badge>
+                          <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4 capitalize">{stale ? 'Unfinished' : unfinished ? 'In progress' : statusLabel}</Badge>
                           {isGroup && <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4 border-emerald-300 text-emerald-700">Group</Badge>}
                           {isLocalOnly && <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4 border-amber-300 text-amber-700">Local</Badge>}
                         </div>
@@ -181,15 +184,15 @@ const TestPage: React.FC = () => {
 
                     <div className="flex items-center gap-4 text-xs shrink-0 w-full lg:w-auto justify-between lg:justify-start">
                       <div className="text-center">
-                        <div className="font-bold text-foreground">{session.score ?? 0}%</div>
+                        <div className="font-bold text-foreground">{unfinished || session.score == null ? '—' : session.score + '%'}</div>
                         <div className="text-muted-foreground">Score</div>
                       </div>
                       <div className="text-center">
-                        <div className="font-bold text-foreground">{session.accuracy ?? 0}%</div>
+                        <div className="font-bold text-foreground">{unfinished || session.accuracy == null ? '—' : session.accuracy + '%'}</div>
                         <div className="text-muted-foreground">Accuracy</div>
                       </div>
                       <div className="text-center">
-                        <div className="font-bold text-foreground">{session.correct_answers ?? 0}/{session.total_questions ?? 0}</div>
+                        <div className="font-bold text-foreground">{unfinished || session.correct_answers == null ? '—' : session.correct_answers + '/' + session.total_questions}</div>
                         <div className="text-muted-foreground">Correct</div>
                       </div>
                       {session.time_taken > 0 && (
@@ -205,7 +208,7 @@ const TestPage: React.FC = () => {
                         className="text-xs h-7 px-2"
                         onClick={() => navigate(statusLabel==='in_progress'?'/test-attempt':`/test-results/${session.id}`)}
                       >
-                        {isLocalOnly ? 'Sync Pending' : statusLabel==='in_progress' ? resumePaper?.sessionId===session.id ? 'Resume':'In progress' : 'View'}
+                        {isLocalOnly ? 'Sync Pending' : statusLabel==='in_progress' ? canResume ? 'Resume':'No local copy' : 'View'}
                       </Button>
                     </div>
                   </div>

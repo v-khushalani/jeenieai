@@ -314,7 +314,7 @@ const PracticePage: React.FC = () => {
       if (isRevisit) {
         let q = supabase
           .from('questions')
-          .select('id, question, question_text, question_image_url, option_a, option_b, option_c, option_d, options, correct_options, numerical_answer, numerical_tolerance, difficulty, question_type, topic, topic_id, chapter, subject, exam, is_pyq, pyq_exam, pyq_year, pyq_session')
+          .select('id, question, question_text, question_image_url, option_a, option_b, option_c, option_d, options, difficulty, question_type, topic, topic_id, chapter, subject, exam, is_pyq, pyq_exam, pyq_year, pyq_session')
           .or('is_active.is.null,is_active.eq.true');
         if (examFilter) q = q.eq('exam', examFilter);
         if (topicId) q = q.eq('topic_id', topicId);
@@ -377,7 +377,7 @@ const PracticePage: React.FC = () => {
         if (wrongIds.length) {
           let rq = supabase
             .from('questions')
-            .select('id, question, question_text, question_image_url, option_a, option_b, option_c, option_d, options, correct_options, numerical_answer, numerical_tolerance, difficulty, question_type, topic, topic_id, chapter, chapter_id, subject, exam, is_pyq, pyq_exam, pyq_year, pyq_session')
+            .select('id, question, question_text, question_image_url, option_a, option_b, option_c, option_d, options, difficulty, question_type, topic, topic_id, chapter, chapter_id, subject, exam, is_pyq, pyq_exam, pyq_year, pyq_session')
             .in('id', wrongIds)
             .or('is_active.is.null,is_active.eq.true');
           if (examFilter) rq = rq.eq('exam', examFilter);
